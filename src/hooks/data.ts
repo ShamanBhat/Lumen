@@ -82,5 +82,16 @@ export function useApplyTheme() {
       if (accent) root.dataset.accent = accent;
       else delete root.dataset.accent;
     }
+    syncThemeColor(getComputedStyle(root).getPropertyValue('--chrome').trim());
   }, [dark, palette, accent]);
+}
+
+/** Replaces the media-scoped startup tags with one tag so a manual mode overrides the OS setting. */
+function syncThemeColor(color: string) {
+  if (!color) return;
+  const tags = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  tags.forEach((t, i) => i > 0 && t.remove());
+  const meta = tags[0] ?? document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'theme-color' }));
+  meta.removeAttribute('media');
+  meta.content = color;
 }

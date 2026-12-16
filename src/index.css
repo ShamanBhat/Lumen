@@ -222,6 +222,25 @@
 [data-accent='graphite'][data-mode='light'] { --accent: #3f4451; --accent-fg: #ffffff; }
 [data-accent='graphite'][data-mode='dark'] { --accent: #c4c8d2; --accent-fg: #15171c; }
 
+/* Solid browser-chrome color per theme: Safari 26+ samples background-color, older Safari reads <meta theme-color> (synced in useApplyTheme). */
+:root,
+[data-mode='light'] { --chrome: #efe4fb; }
+[data-mode='dark'] { --chrome: #1a1230; }
+[data-palette='ocean'][data-mode='light'] { --chrome: #dff3fb; }
+[data-palette='ocean'][data-mode='dark'] { --chrome: #08202e; }
+[data-palette='sunset'][data-mode='light'] { --chrome: #ffe4df; }
+[data-palette='sunset'][data-mode='dark'] { --chrome: #2a1018; }
+[data-palette='forest'][data-mode='light'] { --chrome: #e4f7e9; }
+[data-palette='forest'][data-mode='dark'] { --chrome: #0c2016; }
+[data-palette='graphite'][data-mode='light'] { --chrome: #eff0f3; }
+[data-palette='graphite'][data-mode='dark'] { --chrome: #18191d; }
+[data-palette='neon'][data-mode='light'] { --chrome: #fbeefa; }
+[data-palette='neon'][data-mode='dark'] { --chrome: #1a0716; }
+
+html {
+  background-color: var(--chrome);
+}
+
 .glass {
   background: var(--bg);
   border: 1px solid var(--glass-border);
