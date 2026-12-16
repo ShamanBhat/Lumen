@@ -23,15 +23,16 @@ export function MessageBody({ message, allowRemote }: { message: Message; allowR
   const [height, setHeight] = useState(60);
   const dark = useIsDark();
   const isHtml = !!message.html;
+  const scheme = !isHtml && dark ? 'dark' : 'light';
 
   const srcDoc = useMemo(() => {
     const body = message.html
       ? sanitizeEmail(message.html)
       : `<pre>${linkify(escapeHtml(message.text ?? message.snippet))}</pre>`;
     const csp = `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:${allowRemote ? ' https: http:' : ''}`;
-    const color = !isHtml && dark ? 'color:rgba(255,255,255,.9);' : 'color:#1f1f1f;';
-    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>${BASE_CSS}body{${color}}</style></head><body>${body}</body></html>`;
-  }, [message, allowRemote, dark, isHtml]);
+    const color = !isHtml && dark ? 'color:rgba(255,255,255,.93);' : 'color:#16131f;';
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}"><style>${BASE_CSS}body{${color}}</style></head><body>${body}</body></html>`;
+  }, [message, allowRemote, dark, isHtml, scheme]);
 
   useEffect(() => {
     const frame = ref.current;
@@ -72,7 +73,7 @@ export function MessageBody({ message, allowRemote }: { message: Message; allowR
         // allow-same-origin without allow-scripts lets the parent measure height; nothing can execute inside.
         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         srcDoc={srcDoc}
-        style={{ height }}
+        style={{ height, colorScheme: scheme }}
         className="block w-full border-0"
       />
     </div>

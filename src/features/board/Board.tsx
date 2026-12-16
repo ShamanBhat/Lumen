@@ -1,0 +1,268 @@
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import { Columns3, Paperclip, Rows3, Search, Sparkles, SquarePen, Star, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { Avatar, Button } from '@/components/ui';
+import type { Lane } from '@/db';
+import { useAccounts } from '@/hooks/data';
+import type { Account, Thread } from '@/lib/types';
+import { cn, displayName, formatListDate } from '@/lib/utils';
+import { useUI } from '@/store/ui';
+import { autoSort, LANES, moveToLane } from '@/sync/lanes';
+import { useBoard } from './useBoard';
+
+function primarySender(t: Thread, me?: string) {
+  return [...t.participants].reverse().find((p) => p.email.toLowerCase() !== me) ?? t.participants[0] ?? { email: '?' };
+}
+
+function CardBody({ thread, account, showAccount }: { thread: Thread; account?: Account; showAccount: boolean }) {
+  const sender = primarySender(thread, account?.email.toLowerCase());
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <Avatar address={sender} size={22} />
+        <span className={cn('truncate text-[12.5px]', thread.unread ? 'font-semibold text-fg' : 'font-medium text-muted')}>
+          {displayName(sender)}
+        </span>
+        <span className="ml-auto shrink-0 text-[11px] tabular-nums text-subtle">{formatListDate(thread.date)}</span>
+      </div>
+      <div className={cn('mt-2 line-clamp-2 text-[13.5px] leading-snug', thread.unread ? 'font-semibold' : 'font-medium text-fg/90')}>
+        {thread.subject}
+      </div>
+      <div className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-muted">{thread.snippet}</div>
+      <div className="mt-2.5 flex items-center gap-2 text-[11px] text-subtle">
+        {thread.unread && <span className="rounded-full bg-accent/12 px-1.5 py-px font-semibold text-accent">New</span>}
+        {showAccount && account && <span className="h-1.5 w-1.5 rounded-full" style={{ background: account.color }} title={account.email} />}
+        {thread.messageCount > 1 && <span>{thread.messageCount} messages</span>}
+        <span className="ml-auto flex items-center gap-1.5">
+          {thread.hasAttachments && <Paperclip className="h-3 w-3" />}
+          {thread.starred && <Star className="h-3 w-3 fill-amber-400 text-amber-400" />}
+        </span>
+      </div>
+    </>
+  );
+}
+
+function Card({
+  thread,
+  account,
+  showAccount,
+  selected,
+  faded,
+  onOpen,
+}: {
+  thread: Thread;
+  account?: Account;
+  showAccount: boolean;
+  selected: boolean;
+  faded: boolean;
+  onOpen: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: thread.id, data: { thread } });
+  return (
+    <motion.div
+      layout="position"
+      layoutId={thread.id}
+      transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      onClick={onOpen}
+      className={cn(
+        'group cursor-grab select-none rounded-xl border bg-elevated p-3 shadow-xs outline-none transition-[box-shadow,transform,opacity] active:cursor-grabbing',
+        'hover:-translate-y-px hover:shadow-md focus-visible:ring-2 focus-visible:ring-accent/50',
+        selected ? 'border-accent/60 ring-2 ring-accent/25' : 'border-border',
+        isDragging && 'opacity-30',
+        faded && !selected && 'opacity-60 hover:opacity-100',
+      )}
+    >
+      <CardBody thread={thread} account={account} showAccount={showAccount} />
+    </motion.div>
+  );
+}
+
+function Column({
+  lane,
+  threads,
+  children,
+}: {
+  lane: (typeof LANES)[number];
+  threads: Thread[];
+  children: ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: lane.id });
+  const unread = threads.filter((t) => t.unread).length;
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn(
+        'flex h-full w-[300px] shrink-0 flex-col rounded-2xl transition-colors',
+        isOver ? 'bg-accent/10 ring-2 ring-accent/40' : 'bg-[var(--column)] ring-1 ring-[var(--glass-border)]',
+      )}
+    >
+      <div className="flex items-center gap-2 px-3.5 pb-2 pt-3">
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: lane.color }} />
+        <span className="text-[13.5px] font-semibold">{lane.title}</span>
+        <span className="rounded-full bg-bg px-1.5 text-[11px] font-medium tabular-nums text-subtle">{threads.length}</span>
+        {unread > 0 && <span className="text-[11px] text-accent">{unread} new</span>}
+      </div>
+      <div className="px-3.5 pb-2 text-[11.5px] text-subtle">{lane.hint}</div>
+      <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-3">
+        {children}
+        {threads.length === 0 && (
+          <div
+            className={cn(
+              'grid h-24 place-items-center rounded-xl border border-dashed text-[12px] text-subtle',
+              isOver ? 'border-accent/50 text-accent' : 'border-border',
+            )}
+          >
+            {lane.id === 'inbox' ? 'Inbox zero 🎉' : 'Drop conversations here'}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Board() {
+  const board = useBoard();
+  const accounts = useAccounts() ?? [];
+  const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const ui = useUI(
+    useShallow((s) => ({
+      selectedThreadId: s.selectedThreadId,
+      select: s.select,
+      setVisibleIds: s.setVisibleIds,
+      query: s.query,
+      setQuery: s.setQuery,
+      openComposer: s.openComposer,
+      setLayout: s.setLayout,
+      hasAiKey: s.hasAiKey,
+    })),
+  );
+  const [dragging, setDragging] = useState<Thread | null>(null);
+  const [sorting, setSorting] = useState(false);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+
+  useEffect(() => {
+    ui.setVisibleIds(LANES.flatMap((l) => board?.[l.id].map((t) => t.id) ?? []));
+  }, [board]);
+
+  const onDragStart = (e: DragStartEvent) => setDragging((e.active.data.current?.thread as Thread) ?? null);
+  const onDragEnd = (e: DragEndEvent) => {
+    setDragging(null);
+    const thread = e.active.data.current?.thread as Thread | undefined;
+    const lane = e.over?.id as Lane | undefined;
+    if (thread && lane) void moveToLane(thread, lane);
+  };
+
+  const runAutoSort = async () => {
+    setSorting(true);
+    try {
+      await autoSort(board?.inbox ?? []);
+    } finally {
+      setSorting(false);
+    }
+  };
+
+  const total = board ? Object.values(board).reduce((n, l) => n + l.length, 0) - board.done.length : 0;
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+  return (
+    <section className="group/board flex h-full flex-col">
+      <header className="flex items-center gap-3 px-6 pb-4 pt-5">
+        <div>
+          <div className="text-[12px] font-medium text-subtle">{today}</div>
+          <h1 className="text-[22px] font-bold tracking-tight">
+            {board ? (board.inbox.length ? `${board.inbox.length} to triage` : 'All triaged ✨') : 'Board'}
+            <span className="ml-2 text-[14px] font-medium text-subtle">{total} open</span>
+          </h1>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <div className="flex h-8 items-center gap-2 rounded-lg bg-hover px-2.5 focus-within:bg-bg focus-within:ring-2 focus-within:ring-accent/40">
+            <Search className="h-3.5 w-3.5 text-subtle" />
+            <input
+              id="search-input"
+              value={ui.query}
+              onChange={(e) => ui.setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && (ui.setQuery(''), e.currentTarget.blur())}
+              placeholder="Filter board"
+              className="w-40 bg-transparent text-[13px] outline-none placeholder:text-subtle"
+            />
+            {ui.query && (
+              <button aria-label="Clear" onClick={() => ui.setQuery('')} className="text-subtle hover:text-fg">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <Button onClick={() => void runAutoSort()} disabled={sorting} title={ui.hasAiKey ? 'Sort the inbox with Claude' : 'Sort with rules (add an Anthropic key for AI)'}>
+            <Sparkles className={cn('text-violet-500', sorting && 'animate-spin')} />
+            {sorting ? 'Sorting…' : 'Auto-sort'}
+          </Button>
+          <Button variant="primary" onClick={() => ui.openComposer()}>
+            <SquarePen /> Compose
+          </Button>
+          <div className="ml-1 flex rounded-lg border border-border p-0.5">
+            <button className="grid h-7 w-7 place-items-center rounded-md bg-hover text-fg" title="Board">
+              <Columns3 className="h-4 w-4" />
+            </button>
+            <button
+              className="grid h-7 w-7 place-items-center rounded-md text-subtle hover:text-fg"
+              title="Classic layout (V)"
+              onClick={() => ui.setLayout('classic')}
+            >
+              <Rows3 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-6 pb-6">
+          {LANES.map((lane) => {
+            const threads = board?.[lane.id] ?? [];
+            return (
+              <Column key={lane.id} lane={lane} threads={threads}>
+                <AnimatePresence initial={false}>
+                  {threads.map((t) => (
+                    <Card
+                      key={t.id}
+                      thread={t}
+                      account={accountById.get(t.accountId)}
+                      showAccount={accounts.length > 1}
+                      selected={t.id === ui.selectedThreadId}
+                      faded={lane.id === 'done'}
+                      onOpen={() => ui.select(t.id)}
+                    />
+                  ))}
+                </AnimatePresence>
+              </Column>
+            );
+          })}
+        </div>
+        <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }}>
+          {dragging && (
+            <div className="w-[284px] rotate-[2.5deg] cursor-grabbing rounded-xl border border-accent/40 bg-elevated p-3 shadow-2xl ring-1 ring-black/5">
+              <CardBody
+                thread={dragging}
+                account={accountById.get(dragging.accountId)}
+                showAccount={accounts.length > 1}
+              />
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
+    </section>
+  );
+}

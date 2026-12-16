@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { KeyRound, Keyboard, Monitor, Moon, Palette, Plus, Sparkles, Sun, TriangleAlert, Users, X } from 'lucide-react';
+import { Check, KeyRound, Keyboard, Monitor, Moon, Palette, Plus, Sparkles, Sun, TriangleAlert, Users, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { addAccount, reconnectAccount, removeAccount } from '@/auth/accounts';
@@ -8,9 +8,11 @@ import { setApiKey } from '@/ai/anthropic';
 import { Button, Kbd, Spinner, modKey } from '@/components/ui';
 import { useAccounts } from '@/hooks/data';
 import type { Account, ProviderKind } from '@/lib/types';
+import { ACCENTS, isHexColor, PALETTES, readableOn, type PaletteId } from '@/lib/themes';
+import { LAYOUTS } from '@/lib/layouts';
 import { cn, errorMessage } from '@/lib/utils';
 import { isTauri } from '@/platform';
-import { toast, useUI, type SettingsTab, type Theme } from '@/store/ui';
+import { toast, useUI, type Layout, type SettingsTab, type Theme } from '@/store/ui';
 
 const TABS: { id: SettingsTab; label: string; icon: typeof Users }[] = [
   { id: 'accounts', label: 'Accounts', icon: Users },
@@ -131,31 +133,247 @@ function AccountsTab() {
   );
 }
 
+function ThemeHalf({ palette, mode }: { palette: PaletteId; mode: 'light' | 'dark' }) {
+  return (
+    <div
+      data-palette={palette}
+      data-mode={mode}
+      className="absolute inset-0 flex gap-1.5 p-2 text-fg"
+      style={{
+        background: 'var(--wallpaper)',
+        clipPath: mode === 'dark' ? 'polygon(100% 0, 100% 100%, 0 100%)' : undefined,
+      }}
+    >
+      <div className="flex w-[22%] flex-col gap-1 pt-1">
+        <span className="h-1.5 w-3/4 rounded-full bg-[var(--subtle)]" />
+        <span className="h-1.5 w-full rounded-full bg-[var(--selected)]" />
+        <span className="h-1.5 w-2/3 rounded-full bg-[var(--hover)]" />
+      </div>
+      <div className="flex flex-1 gap-1 rounded-md border border-[var(--glass-border)] bg-[var(--bg)] p-1.5">
+        {[0, 1, 2].map((col) => (
+          <div key={col} className="flex flex-1 flex-col gap-1 rounded bg-[var(--column)] p-1">
+            <span className="h-3.5 rounded-sm bg-[var(--elevated)]" />
+            {col !== 1 && <span className="h-3.5 rounded-sm bg-[var(--elevated)]" />}
+          </div>
+        ))}
+      </div>
+      <span className="absolute bottom-2 right-2 h-2.5 w-6 rounded-full bg-[var(--accent)]" />
+    </div>
+  );
+}
+
+function LayoutPreview({ id }: { id: Layout }) {
+  const card = 'rounded-[3px] bg-[var(--elevated)]';
+  const line = 'h-1 rounded-full bg-[var(--subtle)]';
+  return (
+    <div className="absolute inset-0 flex gap-1.5 p-2" style={{ background: 'var(--wallpaper)' }}>
+      <div className="flex w-[16%] flex-col gap-1 pt-1">
+        <span className={cn(line, 'w-3/4')} />
+        <span className="h-1 rounded-full bg-[var(--selected)]" />
+        <span className={cn(line, 'w-2/3 opacity-60')} />
+      </div>
+      <div className="flex flex-1 gap-1 rounded-md border border-[var(--glass-border)] bg-[var(--bg)] p-1.5">
+        {id === 'board' &&
+          [3, 2, 1, 2].map((n, i) => (
+            <div key={i} className="flex flex-1 flex-col gap-1 rounded bg-[var(--column)] p-0.5">
+              {Array.from({ length: n }, (_, j) => (
+                <span key={j} className={cn(card, 'h-3')} />
+              ))}
+            </div>
+          ))}
+        {id === 'classic' && (
+          <>
+            <div className="flex w-2/5 flex-col gap-1">
+              {[0, 1, 2, 3].map((j) => (
+                <span key={j} className={cn(card, 'h-2.5', j === 1 && 'bg-[var(--selected)]')} />
+              ))}
+            </div>
+            <div className={cn(card, 'flex flex-1 flex-col gap-1 p-1')}>
+              <span className={cn(line, 'w-2/3')} />
+              <span className={cn(line, 'w-full opacity-50')} />
+              <span className={cn(line, 'w-5/6 opacity-50')} />
+            </div>
+          </>
+        )}
+        {id === 'focus' && (
+          <div className="flex flex-1 flex-col items-center gap-1">
+            <div className={cn(card, 'flex w-3/4 flex-1 flex-col gap-1 p-1 shadow')}>
+              <span className={cn(line, 'w-1/2')} />
+              <span className={cn(line, 'w-full opacity-50')} />
+              <span className={cn(line, 'w-4/5 opacity-50')} />
+            </div>
+            <div className="flex gap-0.5">
+              {[0, 1, 2, 3].map((j) => (
+                <span key={j} className={cn(card, 'h-1.5 w-2.5', j === 0 && 'bg-[var(--accent)]')} />
+              ))}
+            </div>
+          </div>
+        )}
+        {id === 'chat' && (
+          <>
+            <div className="flex w-1/3 flex-col gap-1">
+              {[0, 1, 2].map((j) => (
+                <div key={j} className="flex items-center gap-0.5">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--subtle)]" />
+                  <span className={cn(line, 'flex-1')} />
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-1 flex-col justify-end gap-1">
+              <span className={cn(card, 'h-2 w-3/5 rounded-full')} />
+              <span className="h-2 w-1/2 self-end rounded-full bg-[var(--accent)]" />
+              <span className={cn(card, 'h-2 w-2/5 rounded-full')} />
+            </div>
+          </>
+        )}
+        {id === 'brief' && (
+          <div className="flex flex-1 flex-col gap-1">
+            <span className="h-1.5 w-1/2 rounded-full bg-[var(--fg)] opacity-70" />
+            <span className="h-2.5 rounded bg-[var(--selected)]" />
+            <div className="grid flex-1 grid-cols-2 gap-1">
+              {[0, 1, 2, 3].map((j) => (
+                <span key={j} className="rounded bg-[var(--column)]" />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AppearanceTab() {
-  const { theme, setTheme } = useUI(useShallow((s) => ({ theme: s.theme, setTheme: s.setTheme })));
-  const options: { id: Theme; label: string; icon: typeof Sun }[] = [
+  const { theme, setTheme, palette, setPalette, accent, setAccent, homeLayout, setHomeLayout } = useUI(
+    useShallow((s) => ({
+      theme: s.theme,
+      setTheme: s.setTheme,
+      palette: s.palette,
+      setPalette: s.setPalette,
+      accent: s.accent,
+      setAccent: s.setAccent,
+      homeLayout: s.homeLayout,
+      setHomeLayout: s.setHomeLayout,
+    })),
+  );
+  const modes: { id: Theme; label: string; icon: typeof Sun }[] = [
     { id: 'light', label: 'Light', icon: Sun },
     { id: 'dark', label: 'Dark', icon: Moon },
     { id: 'system', label: 'System', icon: Monitor },
   ];
+  const custom = accent && isHexColor(accent) ? accent : null;
+  const swatch = 'grid h-8 w-8 place-items-center rounded-full ring-offset-2 ring-offset-[var(--elevated)] transition-transform hover:scale-110';
+
   return (
-    <Section title="Theme">
-      <div className="grid grid-cols-3 gap-3">
-        {options.map((o) => (
+    <div className="space-y-8">
+      <Section title="Layout" description="How your mail is arranged. Press V to jump between this layout and Classic.">
+        <div className="grid grid-cols-3 gap-3">
+          {LAYOUTS.map((l) => (
+            <button key={l.id} onClick={() => setHomeLayout(l.id)} className="group text-left">
+              <div
+                className={cn(
+                  'relative aspect-[16/10] overflow-hidden rounded-xl border transition-all group-hover:-translate-y-0.5 group-hover:shadow-md',
+                  homeLayout === l.id ? 'border-accent ring-2 ring-accent/40' : 'border-border',
+                )}
+              >
+                <LayoutPreview id={l.id} />
+                {homeLayout === l.id && (
+                  <span className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-accent text-accent-fg shadow">
+                    <Check className="h-3 w-3" />
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 flex items-center gap-1.5 text-[13px] font-medium">
+                <l.icon className="h-3.5 w-3.5 text-subtle" />
+                {l.name}
+              </div>
+              <div className="text-[11.5px] text-subtle">{l.blurb}</div>
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Mode">
+        <div className="inline-flex rounded-xl border border-border bg-hover p-1">
+          {modes.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => setTheme(m.id)}
+              className={cn(
+                'flex h-8 items-center gap-2 rounded-lg px-4 text-[13px] font-medium transition-all',
+                theme === m.id ? 'bg-elevated text-fg shadow-sm' : 'text-muted hover:text-fg',
+              )}
+            >
+              <m.icon className="h-4 w-4" />
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Theme" description="Every theme has a light and a dark version.">
+        <div className="grid grid-cols-3 gap-3">
+          {PALETTES.map((p) => (
+            <button key={p.id} onClick={() => setPalette(p.id)} className="group text-left">
+              <div
+                className={cn(
+                  'relative aspect-[16/10] overflow-hidden rounded-xl border transition-all group-hover:-translate-y-0.5 group-hover:shadow-md',
+                  palette === p.id ? 'border-accent ring-2 ring-accent/40' : 'border-border',
+                )}
+              >
+                <ThemeHalf palette={p.id} mode="light" />
+                <ThemeHalf palette={p.id} mode="dark" />
+                {palette === p.id && (
+                  <span className="absolute left-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-accent text-accent-fg shadow">
+                    <Check className="h-3 w-3" />
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 text-[13px] font-medium">{p.name}</div>
+              <div className="text-[11.5px] text-subtle">{p.blurb}</div>
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Accent color" description="Used for buttons, selection and highlights.">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
-            key={o.id}
-            onClick={() => setTheme(o.id)}
+            onClick={() => setAccent(null)}
             className={cn(
-              'flex flex-col items-center gap-2 rounded-xl border px-4 py-5 text-[13px] transition-all',
-              theme === o.id ? 'border-accent bg-accent/5 text-fg ring-2 ring-accent/30' : 'border-border text-muted hover:bg-hover',
+              'h-8 rounded-full border px-3 text-[12.5px] font-medium transition-colors',
+              accent === null ? 'border-accent bg-accent/10 text-accent' : 'border-border text-muted hover:bg-hover',
             )}
           >
-            <o.icon className="h-5 w-5" />
-            {o.label}
+            Theme default
           </button>
-        ))}
-      </div>
-    </Section>
+          {ACCENTS.map((a) => (
+            <button
+              key={a.id}
+              title={a.name}
+              aria-label={a.name}
+              onClick={() => setAccent(a.id)}
+              className={cn(swatch, accent === a.id && 'ring-2 ring-fg/60')}
+              style={{ background: a.swatch }}
+            >
+              {accent === a.id && <Check className="h-3.5 w-3.5 text-white" />}
+            </button>
+          ))}
+          <label
+            title="Custom color"
+            className={cn(swatch, 'relative cursor-pointer overflow-hidden border border-border', custom && 'ring-2 ring-fg/60')}
+            style={{ background: custom ?? 'conic-gradient(#ff5f6d, #ffc371, #47e891, #3fa7ff, #b06bff, #ff5f6d)' }}
+          >
+            {custom ? <Check className="h-3.5 w-3.5" style={{ color: readableOn(custom) }} /> : <Plus className="h-3.5 w-3.5 text-white" />}
+            <input
+              type="color"
+              value={custom ?? '#6b4dff'}
+              onChange={(e) => setAccent(e.target.value)}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            />
+          </label>
+        </div>
+      </Section>
+    </div>
   );
 }
 
@@ -256,8 +474,8 @@ export function Settings() {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px]" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex h-[600px] max-h-[calc(100vh-4rem)] w-[820px] max-w-[calc(100vw-4rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-border bg-elevated shadow-2xl outline-none">
-          <nav className="w-52 shrink-0 space-y-px border-r border-border bg-sidebar p-3">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex h-[600px] max-h-[calc(100vh-4rem)] w-[820px] max-w-[calc(100vw-4rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-elevated shadow-2xl outline-none backdrop-blur-2xl">
+          <nav className="w-52 shrink-0 space-y-px border-r border-border bg-hover p-3">
             <Dialog.Title className="px-2 pb-3 pt-1 text-xs font-medium text-subtle">Settings</Dialog.Title>
             {TABS.map((t) => (
               <button

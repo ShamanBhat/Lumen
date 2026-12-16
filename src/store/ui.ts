@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Address, OutgoingAttachment, ReplyRef } from '@/lib/types';
+import type { PaletteId } from '@/lib/themes';
 
 export type View = { kind: 'inbox' } | { kind: 'unread' } | { kind: 'starred' } | { kind: 'folder'; folderId: string };
 export type Theme = 'system' | 'light' | 'dark';
+export type Layout = 'board' | 'classic' | 'focus' | 'chat' | 'brief';
 export type SettingsTab = 'accounts' | 'appearance' | 'ai' | 'shortcuts';
 export type Filters = { unread: boolean; starred: boolean; attachments: boolean };
 
@@ -28,6 +30,9 @@ export interface ComposerState {
 }
 
 interface UIState {
+  layout: Layout;
+  /** Layout chosen in Appearance; `layout` is whatever is showing right now. */
+  homeLayout: Layout;
   view: View;
   selectedThreadId: string | null;
   visibleIds: string[];
@@ -43,10 +48,15 @@ interface UIState {
   reauth: Record<string, true>;
   toasts: Toast[];
   theme: Theme;
+  palette: PaletteId;
+  /** null = theme default; otherwise a preset id from ACCENTS or a #rrggbb color. */
+  accent: string | null;
   aiModel: string;
   hasAiKey: boolean;
 
   setView: (view: View) => void;
+  setLayout: (layout: Layout) => void;
+  setHomeLayout: (layout: Layout) => void;
   select: (id: string | null) => void;
   setVisibleIds: (ids: string[]) => void;
   setQuery: (query: string) => void;
@@ -64,6 +74,8 @@ interface UIState {
   toast: (message: string, opts?: { tone?: Toast['tone']; action?: Toast['action'] }) => void;
   dismissToast: (id: string) => void;
   setTheme: (theme: Theme) => void;
+  setPalette: (palette: PaletteId) => void;
+  setAccent: (accent: string | null) => void;
   setAiModel: (model: string) => void;
   setHasAiKey: (has: boolean) => void;
 }
@@ -71,6 +83,8 @@ interface UIState {
 export const useUI = create<UIState>()(
   persist(
     (set, get) => ({
+      layout: 'board',
+      homeLayout: 'board',
       view: { kind: 'inbox' },
       selectedThreadId: null,
       visibleIds: [],
@@ -86,10 +100,14 @@ export const useUI = create<UIState>()(
       reauth: {},
       toasts: [],
       theme: 'system',
+      palette: 'aurora',
+      accent: null,
       aiModel: 'claude-sonnet-4-5',
       hasAiKey: false,
 
       setView: (view) => set({ view, selectedThreadId: null, query: '', searchResults: null }),
+      setLayout: (layout) => set({ layout, selectedThreadId: null }),
+      setHomeLayout: (homeLayout) => set({ homeLayout, layout: homeLayout, selectedThreadId: null }),
       select: (selectedThreadId) => set({ selectedThreadId }),
       setVisibleIds: (visibleIds) => set({ visibleIds }),
       setQuery: (query) => set(query ? { query } : { query, searchResults: null }),
@@ -120,10 +138,12 @@ export const useUI = create<UIState>()(
       },
       dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
       setTheme: (theme) => set({ theme }),
+      setPalette: (palette) => set({ palette }),
+      setAccent: (accent) => set({ accent }),
       setAiModel: (aiModel) => set({ aiModel }),
       setHasAiKey: (hasAiKey) => set({ hasAiKey }),
     }),
-    { name: 'lumen-ui', partialize: (s) => ({ theme: s.theme, aiModel: s.aiModel }) },
+    { name: 'lumen-ui', partialize: (s) => ({ theme: s.theme, palette: s.palette, accent: s.accent, aiModel: s.aiModel, layout: s.layout, homeLayout: s.homeLayout }) },
   ),
 );
 

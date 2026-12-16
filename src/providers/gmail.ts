@@ -1,7 +1,7 @@
 import { b64urlToB64, b64urlToBytes, toB64url, utf8ToB64 } from '@/lib/encoding';
 import { buildMime } from '@/lib/mime';
 import type { Account, AttachmentMeta, Draft, Folder, FolderRole, Message, Thread, ThreadAction } from '@/lib/types';
-import { decodeEntities, fkey, mapLimit, parseAddressList, uniq, uniqBy } from '@/lib/utils';
+import { decodeEntities, fkey, mapLimit, parseAddressList, uniq, uniqByLast } from '@/lib/utils';
 import { request, type TokenGetter } from './http';
 import type { MailProvider, ThreadPage } from './types';
 
@@ -136,7 +136,7 @@ export class GmailProvider implements MailProvider {
       remoteId: t.id,
       subject: header(first?.payload, 'Subject') || '(no subject)',
       snippet: decodeEntities(last?.snippet ?? ''),
-      participants: uniqBy(
+      participants: uniqByLast(
         msgs.flatMap((m) => parseAddressList(header(m.payload, 'From') ?? '')),
         (a) => a.email.toLowerCase(),
       ),

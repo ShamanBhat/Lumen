@@ -12,6 +12,7 @@ export interface Account {
   name: string;
   color: string;
   addedAt: number;
+  demo?: boolean;
 }
 
 export type FolderRole =

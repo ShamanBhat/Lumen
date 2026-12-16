@@ -169,7 +169,7 @@ export function ThreadList() {
   const unreadCount = rows.filter((t) => t.unread).length;
 
   return (
-    <section className="flex h-full flex-col bg-bg">
+    <section className="flex h-full flex-col">
       <header className="space-y-3 px-4 pb-2 pt-4">
         <div className="flex items-baseline gap-2">
           <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>

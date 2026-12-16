@@ -9,6 +9,7 @@ import {
   Mail,
   Monitor,
   Moon,
+  Palette,
   Plus,
   RefreshCw,
   Reply,
@@ -27,8 +28,10 @@ import { db } from '@/db';
 import { openReply } from '@/features/composer/replies';
 import { useAccounts, useFolders, useSelectedThread } from '@/hooks/data';
 import type { ProviderKind } from '@/lib/types';
+import { PALETTES } from '@/lib/themes';
+import { LAYOUTS } from '@/lib/layouts';
 import { displayName, errorMessage, matchesThread } from '@/lib/utils';
-import { toast, useUI } from '@/store/ui';
+import { toast, useUI, type View } from '@/store/ui';
 import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { syncAll } from '@/sync/engine';
 
@@ -85,6 +88,10 @@ export function CommandPalette() {
     void fn();
   };
   const ui = useUI.getState;
+  const goView = (v: View) => {
+    ui().setLayout('classic');
+    ui().setView(v);
+  };
   const connect = (p: ProviderKind) => async () => {
     try {
       const a = await addAccount(p);
@@ -100,7 +107,7 @@ export function CommandPalette() {
       onOpenChange={setOpen}
       label="Command menu"
       overlayClassName="fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px]"
-      contentClassName="fixed left-1/2 top-[18%] z-50 w-[620px] max-w-[calc(100vw-2rem)] -translate-x-1/2 overflow-hidden rounded-2xl border border-border bg-elevated shadow-[0_24px_80px_-12px_rgba(0,0,0,0.4)]"
+      contentClassName="fixed left-1/2 top-[18%] z-50 w-[620px] max-w-[calc(100vw-2rem)] -translate-x-1/2 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-elevated shadow-[0_30px_90px_-20px_rgba(30,10,80,0.5)] backdrop-blur-2xl"
     >
       <Command.Input
         value={search}
@@ -151,6 +158,11 @@ export function CommandPalette() {
 
         <Command.Group heading="Actions" className={group}>
           <Item icon={SquarePen} shortcut="C" onSelect={run(() => ui().openComposer())}>New message</Item>
+          {LAYOUTS.map((l) => (
+            <Item key={l.id} icon={l.icon} value={`layout ${l.name}`} onSelect={run(() => ui().setHomeLayout(l.id))}>
+              Layout: {l.name}
+            </Item>
+          ))}
           <Item icon={RefreshCw} onSelect={run(syncAll)}>Sync now</Item>
           <Item icon={Plus} onSelect={run(connect('gmail'))}>Add Google account</Item>
           <Item icon={Plus} onSelect={run(connect('outlook'))}>Add Microsoft account</Item>
@@ -159,12 +171,17 @@ export function CommandPalette() {
           <Item icon={Sun} onSelect={run(() => ui().setTheme('light'))}>Theme: Light</Item>
           <Item icon={Moon} onSelect={run(() => ui().setTheme('dark'))}>Theme: Dark</Item>
           <Item icon={Monitor} onSelect={run(() => ui().setTheme('system'))}>Theme: System</Item>
+          {PALETTES.map((p) => (
+            <Item key={p.id} icon={Palette} value={`theme ${p.name}`} onSelect={run(() => ui().setPalette(p.id))}>
+              Theme: {p.name}
+            </Item>
+          ))}
         </Command.Group>
 
         <Command.Group heading="Go to" className={group}>
-          <Item icon={Inbox} shortcut="G I" onSelect={run(() => ui().setView({ kind: 'inbox' }))}>Inbox</Item>
-          <Item icon={CircleDot} shortcut="G U" onSelect={run(() => ui().setView({ kind: 'unread' }))}>Unread</Item>
-          <Item icon={Star} shortcut="G S" onSelect={run(() => ui().setView({ kind: 'starred' }))}>Starred</Item>
+          <Item icon={Inbox} shortcut="G I" onSelect={run(() => goView({ kind: 'inbox' }))}>Inbox</Item>
+          <Item icon={CircleDot} shortcut="G U" onSelect={run(() => goView({ kind: 'unread' }))}>Unread</Item>
+          <Item icon={Star} shortcut="G S" onSelect={run(() => goView({ kind: 'starred' }))}>Starred</Item>
           {folders
             .filter((f) => f.role !== 'inbox')
             .map((f) => {
@@ -174,7 +191,7 @@ export function CommandPalette() {
                   key={f.id}
                   icon={Tag}
                   value={`${f.name} ${account?.email ?? ''}`}
-                  onSelect={run(() => ui().setView({ kind: 'folder', folderId: f.id }))}
+                  onSelect={run(() => goView({ kind: 'folder', folderId: f.id }))}
                 >
                   {f.name}
                   {accounts.length > 1 && <span className="ml-2 text-xs text-subtle">{account?.email}</span>}
