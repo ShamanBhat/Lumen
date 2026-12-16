@@ -1,0 +1,158 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sidebar: var(--sidebar);
+  --color-elevated: var(--elevated);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-danger: var(--danger);
+}
+
+:root {
+  --bg: #ffffff;
+  --surface: #fbfbfa;
+  --sidebar: rgba(247, 247, 245, 0.86);
+  --elevated: #ffffff;
+  --border: rgba(55, 53, 47, 0.09);
+  --fg: #37352f;
+  --muted: rgba(55, 53, 47, 0.68);
+  --subtle: rgba(55, 53, 47, 0.45);
+  --accent: #2383e2;
+  --accent-fg: #ffffff;
+  --hover: rgba(55, 53, 47, 0.06);
+  --selected: rgba(35, 131, 226, 0.11);
+  --danger: #e03e3e;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #191919;
+  --surface: #1e1e1e;
+  --sidebar: rgba(30, 30, 30, 0.86);
+  --elevated: #252525;
+  --border: rgba(255, 255, 255, 0.08);
+  --fg: rgba(255, 255, 255, 0.9);
+  --muted: rgba(255, 255, 255, 0.62);
+  --subtle: rgba(255, 255, 255, 0.4);
+  --accent: #4a9eff;
+  --accent-fg: #ffffff;
+  --hover: rgba(255, 255, 255, 0.055);
+  --selected: rgba(74, 158, 255, 0.17);
+  --danger: #ff6b6b;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* Composer (TipTap) */
+.prose-editor {
+  outline: none;
+  min-height: 100%;
+  font-size: 14px;
+  line-height: 1.65;
+  user-select: text;
+}
+.prose-editor p {
+  margin: 0 0 0.55em;
+}
+.prose-editor h1 {
+  font-size: 1.5em;
+  font-weight: 650;
+  margin: 0.7em 0 0.3em;
+}
+.prose-editor h2 {
+  font-size: 1.22em;
+  font-weight: 620;
+  margin: 0.6em 0 0.25em;
+}
+.prose-editor ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.prose-editor ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.prose-editor blockquote {
+  border-left: 3px solid var(--fg);
+  padding-left: 0.9em;
+  margin: 0.4em 0;
+}
+.prose-editor pre {
+  background: var(--hover);
+  border-radius: 8px;
+  padding: 0.7em 0.9em;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 0.9em;
+}
+.prose-editor code {
+  background: var(--hover);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+  font-size: 0.9em;
+}
+.prose-editor hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1em 0;
+}
+.prose-editor a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.prose-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--subtle);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Animated gradient ring for AI surfaces */
+.ai-ring {
+  background:
+    linear-gradient(var(--elevated), var(--elevated)) padding-box,
+    linear-gradient(120deg, #7c5cff, #2383e2, #ff7ab6, #f7b32b) border-box;
+  border: 1px solid transparent;
+}

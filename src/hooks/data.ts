@@ -1,0 +1,70 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { db } from '@/db';
+import type { Account, Folder, Thread } from '@/lib/types';
+import { matchesThread } from '@/lib/utils';
+import { useUI } from '@/store/ui';
+
+export function useAccounts(): Account[] | undefined {
+  return useLiveQuery(async () => (await db.accounts.toArray()).sort((a, b) => a.addedAt - b.addedAt), []);
+}
+
+export function useFolders(): Folder[] | undefined {
+  return useLiveQuery(() => db.folders.toArray(), []);
+}
+
+export function useThreadList(): Thread[] | undefined {
+  const { view, query, filters, searchResults } = useUI(
+    useShallow((s) => ({ view: s.view, query: s.query, filters: s.filters, searchResults: s.searchResults })),
+  );
+  return useLiveQuery(async () => {
+    let threads: Thread[];
+    if (searchResults) {
+      threads = (await db.threads.bulkGet(searchResults)).filter((t): t is Thread => !!t);
+    } else if (view.kind === 'folder') {
+      threads = await db.threads.where('folderKeys').equals(view.folderId).toArray();
+    } else if (view.kind === 'starred') {
+      const trash = new Set(await db.folders.where('role').equals('trash').primaryKeys());
+      threads = await db.threads.filter((t) => t.starred && !t.folderKeys.some((k) => trash.has(k))).toArray();
+    } else {
+      const inboxIds = await db.folders.where('role').equals('inbox').primaryKeys();
+      threads = inboxIds.length ? await db.threads.where('folderKeys').anyOf(inboxIds).distinct().toArray() : [];
+      if (view.kind === 'unread') threads = threads.filter((t) => t.unread);
+    }
+    const q = query.trim().toLowerCase();
+    return threads
+      .filter(
+        (t) =>
+          (!filters.unread || t.unread) &&
+          (!filters.starred || t.starred) &&
+          (!filters.attachments || t.hasAttachments) &&
+          (!q || !!searchResults || matchesThread(t, q)),
+      )
+      .sort((a, b) => b.date - a.date);
+  }, [view, query, filters, searchResults]);
+}
+
+export function useSelectedThread(): Thread | undefined {
+  const id = useUI((s) => s.selectedThreadId);
+  return useLiveQuery(() => (id ? db.threads.get(id) : undefined), [id]);
+}
+
+export function useIsDark(): boolean {
+  const theme = useUI((s) => s.theme);
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setSystemDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return theme === 'dark' || (theme === 'system' && systemDark);
+}
+
+export function useApplyTheme() {
+  const dark = useIsDark();
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+  }, [dark]);
+}

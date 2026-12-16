@@ -1,0 +1,244 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Archive, CircleDot, Mail, MailOpen, Paperclip, Search, Star, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { IconButton, Spinner } from '@/components/ui';
+import { db } from '@/db';
+import { useAccounts, useThreadList } from '@/hooks/data';
+import type { Account, Thread } from '@/lib/types';
+import { cn, displayName, formatListDate } from '@/lib/utils';
+import { useUI, type Filters } from '@/store/ui';
+import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
+import { ensureFolderSynced, loadMore, remoteSearch } from '@/sync/engine';
+
+const ROW_HEIGHT = 92;
+
+function senders(t: Thread, me?: string) {
+  const names = t.participants.map((p) => (p.email.toLowerCase() === me ? 'me' : displayName(p)));
+  if (!names.length) return '(unknown)';
+  return names.length > 3 ? `${names[0]} … ${names.slice(-2).join(', ')}` : names.join(', ');
+}
+
+function ThreadRow({
+  thread,
+  account,
+  selected,
+  showAccount,
+  onSelect,
+}: {
+  thread: Thread;
+  account?: Account;
+  selected: boolean;
+  showAccount: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <div
+      onClick={onSelect}
+      className={cn(
+        'group relative mx-2 flex h-[86px] cursor-default flex-col justify-center gap-0.5 rounded-lg px-3 transition-colors',
+        selected ? 'bg-selected' : 'hover:bg-hover',
+      )}
+    >
+      {showAccount && account && (
+        <span className="absolute left-0 top-3 h-[calc(100%-24px)] w-[3px] rounded-full" style={{ background: account.color }} />
+      )}
+      <div className="flex items-center gap-2">
+        <span className={cn('h-2 w-2 shrink-0 rounded-full', thread.unread ? 'bg-accent' : 'bg-transparent')} />
+        <span className={cn('truncate text-[13.5px]', thread.unread ? 'font-semibold text-fg' : 'font-medium text-fg/85')}>
+          {senders(thread, account?.email.toLowerCase())}
+        </span>
+        {thread.messageCount > 1 && <span className="text-xs text-subtle">{thread.messageCount}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-subtle group-hover:invisible">
+          {thread.hasAttachments && <Paperclip className="h-3 w-3" />}
+          {thread.starred && <Star className="h-3 w-3 fill-amber-400 text-amber-400" />}
+          {formatListDate(thread.date)}
+        </span>
+      </div>
+      <div className={cn('truncate pl-4 text-[13px]', thread.unread ? 'font-medium text-fg' : 'text-fg/80')}>
+        {thread.subject}
+      </div>
+      <div className="line-clamp-1 pl-4 text-[12.5px] text-muted">{thread.snippet}</div>
+
+      <div
+        className="absolute right-2 top-2 hidden items-center rounded-md border border-border bg-elevated shadow-sm group-hover:flex"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <IconButton label="Archive" shortcut="E" className="h-7 w-7" onClick={() => runThreadAction(thread, 'archive')}>
+          <Archive />
+        </IconButton>
+        <IconButton label={thread.starred ? 'Unstar' : 'Star'} shortcut="S" className="h-7 w-7" onClick={() => toggleStar(thread)}>
+          <Star className={cn(thread.starred && 'fill-amber-400 text-amber-400')} />
+        </IconButton>
+        <IconButton
+          label={thread.unread ? 'Mark as read' : 'Mark as unread'}
+          shortcut="U"
+          className="h-7 w-7"
+          onClick={() => toggleRead(thread)}
+        >
+          {thread.unread ? <MailOpen /> : <Mail />}
+        </IconButton>
+      </div>
+    </div>
+  );
+}
+
+const FILTERS: { key: keyof Filters; label: string; icon: typeof Star }[] = [
+  { key: 'unread', label: 'Unread', icon: CircleDot },
+  { key: 'starred', label: 'Starred', icon: Star },
+  { key: 'attachments', label: 'Attachments', icon: Paperclip },
+];
+
+export function ThreadList() {
+  const threads = useThreadList();
+  const accounts = useAccounts() ?? [];
+  const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const ui = useUI(
+    useShallow((s) => ({
+      view: s.view,
+      selectedThreadId: s.selectedThreadId,
+      select: s.select,
+      query: s.query,
+      setQuery: s.setQuery,
+      searching: s.searching,
+      setSearching: s.setSearching,
+      searchResults: s.searchResults,
+      setSearchResults: s.setSearchResults,
+      filters: s.filters,
+      toggleFilter: s.toggleFilter,
+      setVisibleIds: s.setVisibleIds,
+    })),
+  );
+  const folderName = useLiveQuery(
+    async () => (ui.view.kind === 'folder' ? (await db.folders.get(ui.view.folderId))?.name : undefined),
+    [ui.view],
+  );
+  const title =
+    ui.searchResults !== null
+      ? 'Search results'
+      : ui.view.kind === 'folder'
+        ? (folderName ?? '')
+        : { inbox: 'Inbox', unread: 'Unread', starred: 'Starred' }[ui.view.kind];
+
+  const rows = threads ?? [];
+  const parentRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 8,
+  });
+  const items = virtualizer.getVirtualItems();
+  const lastIndex = items[items.length - 1]?.index ?? -1;
+
+  useEffect(() => ui.setVisibleIds(rows.map((t) => t.id)), [rows]);
+
+  useEffect(() => {
+    if (ui.view.kind === 'folder') void ensureFolderSynced(ui.view.folderId);
+  }, [ui.view]);
+
+  useEffect(() => {
+    if (rows.length && lastIndex >= rows.length - 5 && ui.searchResults === null) void loadMore(ui.view);
+  }, [lastIndex, rows.length]);
+
+  useEffect(() => {
+    const idx = rows.findIndex((t) => t.id === ui.selectedThreadId);
+    if (idx >= 0) virtualizer.scrollToIndex(idx, { align: 'auto' });
+  }, [ui.selectedThreadId]);
+
+  const runSearch = async () => {
+    const q = ui.query.trim();
+    if (!q) return;
+    ui.setSearching(true);
+    try {
+      ui.setSearchResults(await remoteSearch(q));
+    } finally {
+      ui.setSearching(false);
+    }
+  };
+
+  const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') void runSearch();
+    if (e.key === 'Escape') {
+      ui.setQuery('');
+      e.currentTarget.blur();
+    }
+  };
+
+  const unreadCount = rows.filter((t) => t.unread).length;
+
+  return (
+    <section className="flex h-full flex-col bg-bg">
+      <header className="space-y-3 px-4 pb-2 pt-4">
+        <div className="flex items-baseline gap-2">
+          <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
+          {unreadCount > 0 && <span className="text-[13px] text-subtle">{unreadCount} unread</span>}
+        </div>
+        <div className="flex items-center gap-2 rounded-lg bg-hover px-2.5 transition-colors focus-within:bg-bg focus-within:ring-2 focus-within:ring-accent/40">
+          {ui.searching ? <Spinner className="h-3.5 w-3.5 text-subtle" /> : <Search className="h-3.5 w-3.5 text-subtle" />}
+          <input
+            id="search-input"
+            value={ui.query}
+            onChange={(e) => ui.setQuery(e.target.value)}
+            onKeyDown={onSearchKey}
+            placeholder="Filter, or press Enter to search everywhere"
+            className="h-8 flex-1 bg-transparent text-[13px] outline-none placeholder:text-subtle"
+          />
+          {ui.query && (
+            <button aria-label="Clear search" onClick={() => ui.setQuery('')} className="text-subtle hover:text-fg">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <div className="flex gap-1.5">
+          {FILTERS.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              onClick={() => ui.toggleFilter(key)}
+              className={cn(
+                'flex h-6 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors',
+                ui.filters[key]
+                  ? 'border-accent/40 bg-accent/10 text-accent'
+                  : 'border-border text-muted hover:bg-hover hover:text-fg',
+              )}
+            >
+              <Icon className="h-3 w-3" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div ref={parentRef} className="flex-1 overflow-y-auto pb-4">
+        {threads && rows.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center text-subtle">
+            <Mail className="h-8 w-8 opacity-40" strokeWidth={1.4} />
+            <p className="text-sm">{ui.query ? 'No matches. Press Enter to search the server.' : 'Nothing here. Enjoy the calm.'}</p>
+          </div>
+        ) : (
+          <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+            {items.map((item) => {
+              const t = rows[item.index];
+              return (
+                <div
+                  key={t.id}
+                  style={{ position: 'absolute', top: 0, left: 0, right: 0, height: item.size, transform: `translateY(${item.start}px)` }}
+                  className="py-[3px]"
+                >
+                  <ThreadRow
+                    thread={t}
+                    account={accountById.get(t.accountId)}
+                    selected={t.id === ui.selectedThreadId}
+                    showAccount={accounts.length > 1 && ui.view.kind !== 'folder'}
+                    onSelect={() => ui.select(t.id)}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
