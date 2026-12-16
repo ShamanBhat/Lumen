@@ -1,0 +1,83 @@
+import { useEffect } from 'react';
+import { tinykeys } from 'tinykeys';
+import { db } from '@/db';
+import { openReply, type ReplyMode } from '@/features/composer/replies';
+import type { Thread, ThreadAction } from '@/lib/types';
+import { useUI, type View } from '@/store/ui';
+import { runThreadAction } from '@/sync/actions';
+
+function isEditable(target: EventTarget | null) {
+  const el = target as HTMLElement | null;
+  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+}
+
+export function useGlobalShortcuts() {
+  useEffect(() => {
+    const ui = useUI.getState;
+    const blocked = () => ui().paletteOpen || ui().settingsOpen;
+
+    // Single-key shortcuts are ignored while typing or when a modal is open.
+    const guard = (fn: () => unknown) => (e: KeyboardEvent) => {
+      if (isEditable(e.target) || blocked()) return;
+      e.preventDefault();
+      void fn();
+    };
+
+    const current = async (): Promise<Thread | undefined> => {
+      const id = ui().selectedThreadId;
+      return id ? db.threads.get(id) : undefined;
+    };
+
+    const move = (delta: number) => {
+      const { visibleIds, selectedThreadId, select } = ui();
+      if (!visibleIds.length) return;
+      const i = selectedThreadId ? visibleIds.indexOf(selectedThreadId) : -1;
+      select(visibleIds[i === -1 ? 0 : Math.max(0, Math.min(visibleIds.length - 1, i + delta))]);
+    };
+
+    const act = (action: ThreadAction | ((t: Thread) => ThreadAction)) => async () => {
+      const t = await current();
+      if (t) await runThreadAction(t, typeof action === 'function' ? action(t) : action);
+    };
+
+    const reply = (mode: ReplyMode) => async () => {
+      const t = await current();
+      if (t) await openReply(t, mode);
+    };
+
+    const go = (view: View) => () => ui().setView(view);
+
+    return tinykeys(window, {
+      '$mod+k': (e) => {
+        e.preventDefault();
+        ui().setPaletteOpen(!ui().paletteOpen);
+      },
+      '$mod+,': (e) => {
+        e.preventDefault();
+        ui().openSettings();
+      },
+      j: guard(() => move(1)),
+      k: guard(() => move(-1)),
+      ArrowDown: guard(() => move(1)),
+      ArrowUp: guard(() => move(-1)),
+      e: guard(act('archive')),
+      'Shift+#': guard(act('trash')),
+      Delete: guard(act('trash')),
+      s: guard(act((t) => (t.starred ? 'unstar' : 'star'))),
+      u: guard(act((t) => (t.unread ? 'markRead' : 'markUnread'))),
+      r: guard(reply('reply')),
+      a: guard(reply('replyAll')),
+      f: guard(reply('forward')),
+      c: guard(() => ui().openComposer()),
+      '/': guard(() => document.getElementById('search-input')?.focus()),
+      'Shift+?': guard(() => ui().openSettings('shortcuts')),
+      'g i': guard(go({ kind: 'inbox' })),
+      'g u': guard(go({ kind: 'unread' })),
+      'g s': guard(go({ kind: 'starred' })),
+      Escape: (e) => {
+        if (isEditable(e.target) || blocked() || ui().composer) return;
+        ui().select(null);
+      },
+    });
+  }, []);
+}

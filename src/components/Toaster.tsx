@@ -1,0 +1,45 @@
+import { X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { cn } from '@/lib/utils';
+import { useUI } from '@/store/ui';
+
+export function Toaster() {
+  const toasts = useUI((s) => s.toasts);
+  const dismiss = useUI((s) => s.dismissToast);
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex flex-col items-center gap-2">
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => (
+          <motion.div
+            key={t.id}
+            layout
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 34 }}
+            className={cn(
+              'pointer-events-auto flex max-w-md items-center gap-3 rounded-xl px-4 py-2.5 text-[13px] shadow-lg backdrop-blur-xl',
+              t.tone === 'error' ? 'bg-danger text-white' : 'bg-neutral-900/90 text-white dark:bg-neutral-100/90 dark:text-neutral-900',
+            )}
+          >
+            <span className="line-clamp-2">{t.message}</span>
+            {t.action && (
+              <button
+                className="font-semibold underline-offset-2 hover:underline"
+                onClick={() => {
+                  t.action!.run();
+                  dismiss(t.id);
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
+            <button className="opacity-60 hover:opacity-100" aria-label="Dismiss" onClick={() => dismiss(t.id)}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
