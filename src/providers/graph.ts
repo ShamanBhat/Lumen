@@ -1,6 +1,6 @@
 import { b64ToBytes } from '@/lib/encoding';
 import type { Account, Address, AttachmentMeta, Draft, Folder, FolderRole, Message, Thread, ThreadAction } from '@/lib/types';
-import { fkey, mapLimit, uniq, uniqBy } from '@/lib/utils';
+import { fkey, mapLimit, uniq, uniqByLast } from '@/lib/utils';
 import { request, type TokenGetter } from './http';
 import type { MailProvider, ThreadPage } from './types';
 
@@ -147,7 +147,7 @@ export class GraphProvider implements MailProvider {
         remoteId: last.conversationId,
         subject: last.subject || '(no subject)',
         snippet: last.bodyPreview ?? '',
-        participants: uniqBy(
+        participants: uniqByLast(
           g.map((m) => addr(m.from)).filter((a) => a.email),
           (a) => a.email.toLowerCase(),
         ),

@@ -9,6 +9,15 @@ export type OutboxOp = {
   lastError?: string;
 } & ({ kind: 'modify'; threadId: string; action: ThreadAction } | { kind: 'send'; draft: Draft });
 
+export type Lane = 'inbox' | 'reply' | 'waiting' | 'later' | 'done';
+
+export interface LaneRow {
+  threadId: string;
+  accountId: string;
+  lane: Exclude<Lane, 'inbox'>;
+  updatedAt: number;
+}
+
 export interface MetaRow {
   key: string;
   value: unknown;
@@ -21,6 +30,7 @@ class LumenDB extends Dexie {
   messages!: Table<Message, string>;
   outbox!: Table<OutboxOp, number>;
   meta!: Table<MetaRow, string>;
+  lanes!: Table<LaneRow, string>;
 
   constructor() {
     super('lumen');
@@ -32,6 +42,7 @@ class LumenDB extends Dexie {
       outbox: '++id, accountId',
       meta: 'key',
     });
+    this.version(2).stores({ lanes: 'threadId, lane, accountId' });
   }
 }
 

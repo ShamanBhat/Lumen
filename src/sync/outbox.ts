@@ -11,10 +11,15 @@ const MAX_ATTEMPTS = 3;
 export async function applyThreadAction(thread: Thread, action: ThreadAction) {
   const folders = await db.folders.where('accountId').equals(thread.accountId).toArray();
   const next = transformThread(thread, action, (role) => folders.find((f) => f.role === role)?.id);
-  await db.transaction('rw', db.threads, db.messages, db.outbox, async () => {
+  await db.transaction('rw', [db.threads, db.messages, db.outbox, db.lanes], async () => {
     await db.threads.put(next);
     if (action === 'markRead' || action === 'markUnread') {
       await db.messages.where('threadId').equals(thread.id).modify({ unread: action === 'markUnread' });
+    }
+    if (action === 'archive') {
+      await db.lanes.put({ threadId: thread.id, accountId: thread.accountId, lane: 'done', updatedAt: Date.now() });
+    } else if (action === 'moveToInbox' || action === 'trash') {
+      await db.lanes.delete(thread.id);
     }
     await db.outbox.add({
       kind: 'modify',

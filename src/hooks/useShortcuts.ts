@@ -5,6 +5,7 @@ import { openReply, type ReplyMode } from '@/features/composer/replies';
 import type { Thread, ThreadAction } from '@/lib/types';
 import { useUI, type View } from '@/store/ui';
 import { runThreadAction } from '@/sync/actions';
+import { LANES, moveToLane } from '@/sync/lanes';
 
 function isEditable(target: EventTarget | null) {
   const el = target as HTMLElement | null;
@@ -45,9 +46,28 @@ export function useGlobalShortcuts() {
       if (t) await openReply(t, mode);
     };
 
-    const go = (view: View) => () => ui().setView(view);
+    const go = (view: View) => () => {
+      ui().setLayout('classic');
+      ui().setView(view);
+    };
+
+    const laneKeys = Object.fromEntries(
+      LANES.map((l) => [
+        l.key,
+        guard(async () => {
+          const t = await current();
+          if (t) await moveToLane(t, l.id);
+        }),
+      ]),
+    );
 
     return tinykeys(window, {
+      ...laneKeys,
+      v: guard(() => {
+        const { layout, homeLayout, setLayout } = ui();
+        setLayout(layout !== 'classic' ? 'classic' : homeLayout === 'classic' ? 'board' : homeLayout);
+      }),
+      'g b': guard(() => ui().setLayout('board')),
       '$mod+k': (e) => {
         e.preventDefault();
         ui().setPaletteOpen(!ui().paletteOpen);

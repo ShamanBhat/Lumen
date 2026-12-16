@@ -1,7 +1,34 @@
-import { Lock, Sparkles, Zap } from 'lucide-react';
+import { ArrowRight, Lock, Sparkles, Zap } from 'lucide-react';
 import { motion } from 'motion/react';
-import { Logo } from '@/components/ui';
+import { useState } from 'react';
+import { addDemoAccount } from '@/auth/accounts';
+import { Logo, Spinner } from '@/components/ui';
 import { ProviderButtons } from '@/features/settings/Settings';
+import { errorMessage } from '@/lib/utils';
+import { toast } from '@/store/ui';
+
+function DemoButton() {
+  const [loading, setLoading] = useState(false);
+  return (
+    <button
+      disabled={loading}
+      onClick={async () => {
+        setLoading(true);
+        try {
+          await addDemoAccount();
+        } catch (e) {
+          toast(errorMessage(e), { tone: 'error' });
+          setLoading(false);
+        }
+      }}
+      className="group -mt-4 flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
+    >
+      {loading ? <Spinner className="h-3.5 w-3.5" /> : null}
+      Or explore with sample mail
+      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+    </button>
+  );
+}
 
 const FEATURES = [
   { icon: Zap, title: 'Keyboard-first', text: 'Triage your inbox without touching the mouse.' },
@@ -11,13 +38,12 @@ const FEATURES = [
 
 export function Onboarding() {
   return (
-    <div className="relative flex h-full items-center justify-center overflow-hidden bg-bg">
-      <div className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[820px] -translate-x-1/2 rounded-full bg-gradient-to-br from-violet-500/20 via-sky-400/20 to-teal-300/20 blur-3xl" />
+    <div className="relative flex h-full items-center justify-center overflow-hidden p-6">
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
-        className="relative w-[420px] space-y-8"
+        className="glass relative w-[460px] space-y-8 rounded-3xl p-10"
       >
         <div className="space-y-4">
           <Logo className="h-12 w-12" />
@@ -27,6 +53,7 @@ export function Onboarding() {
           <p className="text-[15px] text-muted">Connect an account to get started. You can add more later.</p>
         </div>
         <ProviderButtons />
+        <DemoButton />
         <div className="space-y-4 border-t border-border pt-6">
           {FEATURES.map((f) => (
             <div key={f.title} className="flex gap-3">

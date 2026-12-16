@@ -1,0 +1,111 @@
+# Lumen – project instructions
+
+Lumen is a modern email client inspired by Notion and Apple Mail. It is one React codebase that runs as a **web app** and as a **Tauri 2 desktop app**. It connects to **Gmail (Gmail API)** and **Outlook (Microsoft Graph)** through OAuth and has **no backend server**.
+
+## Stack
+- React 18 + TypeScript (strict) + Vite 6 + Tailwind CSS v4 (design tokens via `@theme inline` CSS variables in `src/index.css`; light/dark via `.dark` class)
+- Visual style: "glass + vivid gradient" (Arc / macOS). `--wallpaper` mesh gradient on `body`; main panes use the `.glass` class (translucent `--bg` + backdrop blur), floating with an 8px gap; the sidebar is transparent on the wallpaper. Overlays (composer, palette, settings, reader sheet) use `bg-elevated`/`--sheet` + `backdrop-blur-2xl`. Accent is violet (`--accent`). Avoid opaque solid page backgrounds and beige/cream tones.
+- Themes = palette × mode. Tokens are scoped by attributes on any element: `[data-mode=light|dark]` (base tokens, which carry the default Aurora palette), `[data-palette=ocean|sunset|forest|graphite|neon][data-mode=…]` (overrides `--wallpaper`, `--accent` and some glass tints), then `[data-accent=…][data-mode=…]` presets. `--selected` is derived from `--accent` via `color-mix`.
+- `useApplyTheme()` sets `data-mode`, `data-palette` and `data-accent` plus the `.dark` class (needed by Tailwind `dark:`) on `<html>`. A custom hex accent is applied as inline `--accent`/`--accent-fg` (`readableOn()`). The store keys are `theme` (light/dark/system mode), `palette`, `accent` (null = theme default, a preset id, or `#rrggbb`).
+- Theme lists live in `src/lib/themes.ts`. Settings previews render real tokens by putting `data-palette` and `data-mode` on the preview element. To add a theme: add it to `PALETTES` plus two CSS blocks (light and dark).
+- State: zustand v5 (`src/store/ui.ts`); persisted keys: `theme`, `aiModel`, `layout`
+- Local cache: Dexie / IndexedDB (`src/db/index.ts`), read in React via `useLiveQuery`
+- UI libs: Radix Dialog, cmdk (command palette), tinykeys (shortcuts), @tanstack/react-virtual, react-resizable-panels, motion (`motion/react`), lucide-react, @dnd-kit/core (board drag & drop)
+- Composer: TipTap **v2** (pinned; v3 has breaking API changes) with a custom `/` slash-menu extension
+- AI: Anthropic Messages API (streaming SSE), bring-your-own-key
+- Tests: vitest **v3** (v2 bundles Vite 5 and breaks `vite.config.ts` types)
+- Path alias: `@/` → `src/`
+
+## Commands
+- `npm run dev`: Vite dev server on http://localhost:1420
+- `npm run build`: runs `tsc --noEmit`, then `vite build`
+- `npm test`: vitest
+- `npm run tauri dev` / `npm run tauri build`: desktop app (needs Rust and the MSVC build tools)
+- Desktop icons: `npx tauri icon app-icon.svg` (if SVG is rejected, use a 1024px PNG)
+
+## Local environment notes (this machine)
+- No system-wide Node or Rust. A portable Node 22 lives at `%LOCALAPPDATA%\node-portable\node-v22.12.0-win-x64`. Prepend it to PATH in every new shell:
+  `$env:Path = "$env:LOCALAPPDATA\node-portable\node-v22.12.0-win-x64;" + $env:Path`
+- The corporate network intercepts TLS. The npm `cafile` points to `%LOCALAPPDATA%\node-portable\windows-roots.pem` (exported Windows root certificates). Also set `NODE_EXTRA_CA_CERTS` to that file. Never disable `strict-ssl`.
+- Rust and Tauri are not installed, so the desktop build has never been compiled.
+
+## Architecture
+- `src/platform/`: platform adapter (`web.ts`, `tauri.ts`). It handles OAuth authorize, token requests, secure storage, opening external links and notifications. Detect Tauri with `'__TAURI_INTERNALS__' in window`.
+- `src/auth/`: OAuth (`oauth.ts`), token cache and refresh (`tokens.ts`), account add/reconnect/remove/demo (`accounts.ts`), env config (`config.ts`).
+- `src/providers/`: the `MailProvider` interface (`types.ts`), with `gmail.ts`, `graph.ts`, and `demo.ts` + `demo-data.ts`. `providerFor(account)` caches one instance per account.
+- `src/sync/`:
+  - `engine.ts`: folder sync, reconciliation, pagination, remote search, background polling.
+  - `outbox.ts`: optimistic actions plus a queued op log with retries.
+  - `transform.ts`: pure optimistic thread transforms.
+  - `actions.ts`: user-level actions with undo toasts.
+  - `lanes.ts`: board lanes and auto-sort.
+- `src/features/`: `sidebar`, `thread-list`, `reader`, `composer`, `command-palette`, `settings`, `onboarding`, `board`.
+- IDs: folders and threads use `` `${accountId}:${remoteId}` `` (`fkey()`). `Thread.folderKeys` holds Folder ids and is a Dexie multiEntry index.
+- Gmail threads are "complete" (labels come from all messages). Graph threads are partial per folder and get merged in `upsertThreads` (`completeThreads` flag).
+- Graph requests always send `Prefer: IdType="ImmutableId"` so message ids survive moves.
+
+## Auth model (Apple Mail style, no backend)
+- Public OAuth clients with PKCE; the user signs in through the system browser.
+- **Desktop**:
+  - Sign-in uses a loopback redirect via `tauri-plugin-oauth`. Google requires `127.0.0.1`; Microsoft requires `localhost`.
+  - The token exchange runs in Rust (`oauth_token` command), restricted to the Google and Microsoft token endpoints, so no browser `Origin` header is sent.
+  - Refresh tokens are stored in the OS keychain (`keyring` crate) and split into ≤1000-char chunks because of the Windows credential size limit. Access tokens stay in memory only.
+- **Web**:
+  - Sign-in uses a popup and `/auth/callback`; the result is sent back via BroadcastChannel (this survives COOP).
+  - Tokens are kept in `sessionStorage` only.
+  - Google on the web uses the implicit token flow (no client secret possible), so it gets **no refresh token**.
+- `AuthRequiredError` marks the account in `useUI.reauth`, and the UI shows "Reconnect".
+- Env vars (see `.env.example`): `VITE_GOOGLE_WEB_CLIENT_ID`, `VITE_GOOGLE_DESKTOP_CLIENT_ID`, `VITE_GOOGLE_DESKTOP_CLIENT_SECRET` (Google treats installed-app secrets as non-confidential), `VITE_MS_CLIENT_ID`.
+- Sign-in buttons are disabled ("Not configured") until the relevant client ID is set. Google cannot show a sign-in prompt without a registered client ID.
+
+## Security rules (keep these)
+- Untrusted email HTML: render it only through `sanitizeEmail()` (DOMPurify) inside the sandboxed iframe in `MessageBody.tsx`. The sandbox is `allow-same-origin allow-popups` with **no** `allow-scripts`, plus a srcdoc CSP that blocks remote loads unless the user clicks "Load images".
+- The iframe needs a matching `color-scheme`, or it paints opaque white in dark mode.
+- Links in emails open externally via `platform.openExternal`, only for `http(s):` and `mailto:`.
+- MIME building (`src/lib/mime.ts`) strips CR/LF from all header input to prevent header injection. Keep the tests in `mime.test.ts`.
+- AI prompts wrap email content as untrusted data and tell the model not to follow instructions inside it. AI output is rendered as plain text, never HTML.
+- The Tauri CSP is in `src-tauri/tauri.conf.json` (`devCsp: null` for dev). Add any new API origin to `connect-src`.
+- Never log or display tokens or API keys.
+
+## Coding conventions
+- zustand v5 with `useShallow`: **never create new functions or objects inside a selector** (it causes an infinite render loop). Select raw values and derive them outside.
+- Import `ReactNode` and similar types explicitly; don't use the `React.` namespace.
+- Comments: only state what the code can't show on its own, in one short line.
+- Prefer editing existing modules over adding abstractions. Keep provider-specific logic inside `src/providers/*`.
+
+## Layouts
+- `Layout = board | classic | focus | chat | brief` (`LAYOUTS` in `src/lib/layouts.ts`). `layout` is what's showing; `homeLayout` (persisted) is the one picked in Settings → Appearance (preview cards) or via the palette "Layout: …" commands.
+- `App.tsx` renders the sidebar plus one glass pane. The `ReaderSheet` slide-over is shared by board, chat and brief; focus embeds `Reader` directly.
+- The sidebar's top item is `homeLayout`. Folder clicks switch to classic, and `V` jumps between `homeLayout` and classic.
+- **Focus** (`features/focus`): the queue is the board's inbox lane, ordered by unread-at-first-sight so opening a thread doesn't reorder it. A missing selection auto-picks the item at the last index.
+- **Chat** (`features/chat`): threads are grouped by the counterparty's email (latest 10 threads per person). Bubbles are plain text with quoted history stripped (`stripQuoted`). Quick reply uses `buildReplyDraft()` + `queueSend()`.
+- **Daily brief** (`features/brief`): sections come from `briefSection()` in `src/sync/triage.ts` (pure, tested). It uses the lane first, then heuristics. Updates and Newsletters have "Archive all" with undo. The AI digest (`briefDigest`) only runs on a button click.
+- `src/sync/triage.ts` holds `heuristicLabel`/`briefSection` with no runtime imports, so they're unit-testable. `lanes.ts` imports from it.
+
+## Board view (default layout)
+- Lanes: `inbox | reply | waiting | later | done` (`LANES` in `src/sync/lanes.ts`).
+- Lane assignments are stored in the Dexie `lanes` table (no row = inbox).
+- `applyThreadAction`: `archive` writes lane `done`; `moveToInbox` and `trash` delete the lane row.
+- `resolveLane()`: a newer unread message bounces `waiting` and `done` threads back to the inbox.
+- Ways to move a card: drag and drop (dnd-kit, 6px activation distance), keys `1`–`5`, or the lane bar in `ReaderSheet`. Every move offers Undo.
+- Auto-sort uses Claude (`classifyThreads`) when an AI key is set; otherwise it falls back to `heuristicLabel`. It never auto-archives.
+- `V` toggles board/classic and `g b` opens the board. Sidebar folder clicks switch to the classic layout.
+
+## Demo mode
+- "Or explore with sample mail" on onboarding calls `addDemoAccount()`, which creates an account with `demo: true`, backed by the in-memory `DemoProvider`.
+- Demo state lives in memory. Reloading the page regenerates the sample data, so read/archive state resets, while lanes persist in IndexedDB.
+
+## Known limitations / TODO
+- The web Google sign-in has no refresh token, so the account needs a "Reconnect" roughly every hour. The desktop app doesn't have this problem.
+- Web tokens and the AI key are kept per browser session only (`sessionStorage`).
+- Sync polls the first page of the inbox (plus the currently open folder) every 60s and on focus/online. There is no Gmail `history` or Graph `delta` sync yet.
+- Lanes are stored locally and don't sync across devices. Planned: store them as Gmail labels (e.g. `Lumen/To reply`) or Outlook categories.
+- Outlook attachments are limited to 3 MB per message (no upload sessions). Total attachments are capped at 20 MB.
+- Forwarding doesn't include the original message's attachments.
+- Graph "archive" moves every message in the conversation, including sent items.
+- The contact field has no address autocomplete.
+- There is no web CSP header (configure it at the hosting layer). Vite dev's inline scripts break a meta CSP.
+- The main JS chunk is about 830 kB (unsplit; Vite warns about it).
+- Google's `gmail.modify` is a restricted scope. A public release requires Google verification and a security assessment; testing mode allows 100 test users and shows an "unverified app" warning.
+- Corporate Google Workspace or Microsoft tenant policies may block consent to unverified apps.
+- The desktop build has never been compiled, and push notifications (webhooks) are not implemented.

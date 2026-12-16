@@ -218,7 +218,7 @@ function ComposerWindow({ initial }: { initial: ComposerState }) {
         void addFiles(e.dataTransfer.files);
       }}
       className={cn(
-        'fixed z-40 flex flex-col overflow-hidden rounded-2xl border border-border bg-elevated shadow-[0_24px_80px_-12px_rgba(0,0,0,0.35)]',
+        'fixed z-40 flex flex-col overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-elevated shadow-[0_30px_90px_-20px_rgba(30,10,80,0.5)] backdrop-blur-2xl',
         expanded ? 'inset-10' : 'bottom-6 right-6 h-[580px] w-[640px] max-w-[calc(100vw-3rem)]',
       )}
     >

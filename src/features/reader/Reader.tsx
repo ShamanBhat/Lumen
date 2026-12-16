@@ -158,8 +158,8 @@ export function Reader() {
   const remoteBlocked = !allowRemote && list.some((m) => isExpanded(m) && m.html && hasRemoteContent(m.html));
 
   return (
-    <section className="flex h-full flex-col bg-surface">
-      <div className="flex items-center gap-0.5 border-b border-border bg-bg/80 px-3 py-1.5 backdrop-blur">
+    <section className="flex h-full flex-col">
+      <div className="flex items-center gap-0.5 border-b border-border px-3 py-1.5">
         <IconButton label="Archive" shortcut="E" onClick={() => runThreadAction(thread, 'archive')}>
           <Archive />
         </IconButton>

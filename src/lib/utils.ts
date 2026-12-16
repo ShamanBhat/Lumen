@@ -20,6 +20,11 @@ export function uniqBy<T>(items: T[], key: (item: T) => string): T[] {
   });
 }
 
+/** Like uniqBy, but each item keeps the position of its last occurrence. */
+export function uniqByLast<T>(items: T[], key: (item: T) => string): T[] {
+  return uniqBy([...items].reverse(), key).reverse();
+}
+
 export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;

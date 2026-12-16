@@ -25,6 +25,7 @@ import { IconButton, Kbd, Logo, Spinner, modKey } from '@/components/ui';
 import { db } from '@/db';
 import { useAccounts } from '@/hooks/data';
 import type { Account, Folder, FolderRole } from '@/lib/types';
+import { layoutInfo } from '@/lib/layouts';
 import { cn, errorMessage } from '@/lib/utils';
 import { toast, useUI, type View } from '@/store/ui';
 import { syncAll } from '@/sync/engine';
@@ -42,8 +43,8 @@ const ROLE_ICON: Record<FolderRole, LucideIcon> = {
   custom: Tag,
 };
 
-const sameView = (a: View, b: View) =>
-  a.kind === b.kind && (a.kind !== 'folder' || (b.kind === 'folder' && a.folderId === b.folderId));
+const sameView = (a: View | null, b: View) =>
+  !!a && a.kind === b.kind && (a.kind !== 'folder' || (b.kind === 'folder' && a.folderId === b.folderId));
 
 function NavItem({
   icon: Icon,
@@ -79,9 +80,20 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
   const [open, setOpen] = useState(true);
   const [showLabels, setShowLabels] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
-  const { view, setView, needsReauth } = useUI(
-    useShallow((s) => ({ view: s.view, setView: s.setView, needsReauth: !!s.reauth[account.id] })),
+  const { layout, rawView, setLayout, rawSetView, needsReauth } = useUI(
+    useShallow((s) => ({
+      layout: s.layout,
+      rawView: s.view,
+      setLayout: s.setLayout,
+      rawSetView: s.setView,
+      needsReauth: !!s.reauth[account.id],
+    })),
   );
+  const view = layout === 'classic' ? rawView : null;
+  const setView = (v: View) => {
+    setLayout('classic');
+    rawSetView(v);
+  };
   const system = folders
     .filter((f) => f.role !== 'custom')
     .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
@@ -153,8 +165,11 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
 export function Sidebar() {
   const accounts = useAccounts() ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
-  const { view, setView, syncing, openComposer, openSettings, setPaletteOpen } = useUI(
+  const { layout, homeLayout, setLayout, view: rawView, setView: rawSetView, syncing, openComposer, openSettings, setPaletteOpen } = useUI(
     useShallow((s) => ({
+      layout: s.layout,
+      homeLayout: s.homeLayout,
+      setLayout: s.setLayout,
       view: s.view,
       setView: s.setView,
       syncing: s.syncing,
@@ -163,10 +178,15 @@ export function Sidebar() {
       setPaletteOpen: s.setPaletteOpen,
     })),
   );
+  const view = layout === 'classic' ? rawView : null;
+  const setView = (v: View) => {
+    setLayout('classic');
+    rawSetView(v);
+  };
   const inboxUnread = folders.filter((f) => f.role === 'inbox').reduce((n, f) => n + (f.unread ?? 0), 0);
 
   return (
-    <aside className="flex h-full flex-col border-r border-border bg-sidebar backdrop-blur-2xl">
+    <aside className="flex h-full flex-col">
       <div className="flex items-center gap-2 px-4 pb-3 pt-4">
         <Logo />
         <span className="text-[15px] font-semibold tracking-tight">Lumen</span>
@@ -177,10 +197,10 @@ export function Sidebar() {
 
       <button
         onClick={() => setPaletteOpen(true)}
-        className="mx-3 mb-3 flex items-center gap-2 rounded-lg border border-border bg-bg/70 px-2.5 py-1.5 text-[13px] text-subtle shadow-xs transition-colors hover:text-muted"
+        className="mx-3 mb-3 flex items-center gap-2 whitespace-nowrap rounded-lg border border-[var(--glass-border)] bg-bg px-2.5 py-1.5 text-[13px] text-subtle shadow-xs backdrop-blur transition-colors hover:text-muted"
       >
-        <Search className="h-3.5 w-3.5" />
-        Search or jump to…
+        <Search className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">Search…</span>
         <span className="ml-auto">
           <Kbd>{modKey}K</Kbd>
         </span>
@@ -188,6 +208,14 @@ export function Sidebar() {
 
       <nav className="flex-1 overflow-y-auto px-2 pb-4">
         <div className="space-y-px">
+          {homeLayout !== 'classic' && (
+            <NavItem
+              icon={layoutInfo(homeLayout).icon}
+              label={layoutInfo(homeLayout).name}
+              active={layout === homeLayout}
+              onClick={() => setLayout(homeLayout)}
+            />
+          )}
           <NavItem
             icon={Inbox}
             label={accounts.length > 1 ? 'All Inboxes' : 'Inbox'}
