@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Archive, CircleDot, Mail, MailOpen, Paperclip, Search, Star, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { IconButton, Spinner } from '@/components/ui';
+import { IconButton, Spinner, StarBadge, StarIcon } from '@/components/ui';
 import { db } from '@/db';
 import { useAccounts, useThreadList } from '@/hooks/data';
 import type { Account, Thread } from '@/lib/types';
@@ -52,7 +52,7 @@ function ThreadRow({
         {thread.messageCount > 1 && <span className="text-xs text-subtle">{thread.messageCount}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-subtle group-hover:invisible">
           {thread.hasAttachments && <Paperclip className="h-3 w-3" />}
-          {thread.starred && <Star className="h-3 w-3 fill-amber-400 text-amber-400" />}
+          <StarBadge starred={thread.starred} />
           {formatListDate(thread.date)}
         </span>
       </div>
@@ -69,7 +69,7 @@ function ThreadRow({
           <Archive />
         </IconButton>
         <IconButton label={thread.starred ? 'Unstar' : 'Star'} shortcut="S" className="h-7 w-7" onClick={() => toggleStar(thread)}>
-          <Star className={cn(thread.starred && 'fill-amber-400 text-amber-400')} />
+          <StarIcon key={thread.id} starred={thread.starred} />
         </IconButton>
         <IconButton
           label={thread.unread ? 'Mark as read' : 'Mark as unread'}

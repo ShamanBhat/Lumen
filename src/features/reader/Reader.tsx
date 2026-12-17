@@ -10,13 +10,12 @@ import {
   Paperclip,
   Reply,
   ReplyAll,
-  Star,
   Trash2,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { fade, MOTION } from '@/lib/motion';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Avatar, IconButton, Kbd, Spinner } from '@/components/ui';
+import { Avatar, IconButton, Kbd, Spinner, StarIcon } from '@/components/ui';
 import { db } from '@/db';
 import { openReply } from '@/features/composer/replies';
 import { useSelectedThread } from '@/hooks/data';
@@ -204,7 +203,7 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
           {thread.unread ? <MailOpen /> : <Mail />}
         </IconButton>
         <IconButton label={thread.starred ? 'Unstar' : 'Star'} shortcut="S" onClick={() => toggleStar(thread)}>
-          <Star className={cn(thread.starred && 'fill-amber-400 text-amber-400')} />
+          <StarIcon key={thread.id} starred={thread.starred} />
         </IconButton>
         <div className="mx-1.5 h-4 w-px bg-border" />
         <IconButton label="Reply" shortcut="R" onClick={() => openReply(thread, 'reply')}>

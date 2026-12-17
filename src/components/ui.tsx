@@ -1,5 +1,7 @@
-import { LoaderCircle } from 'lucide-react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { LoaderCircle, Star } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { MOTION } from '@/lib/motion';
 import type { Address } from '@/lib/types';
 import { cn, colorFor, initials } from '@/lib/utils';
 
@@ -49,6 +51,93 @@ export function Button({
     >
       {children}
     </button>
+  );
+}
+
+const STARRED = 'fill-amber-400 text-amber-400';
+
+function Burst({ radius }: { radius: number }) {
+  return (
+    <>
+      <motion.span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-full border-2 border-amber-400"
+        initial={{ scale: 0.4, opacity: 0.9 }}
+        animate={{ scale: 1.9, opacity: 0 }}
+        transition={MOTION.pop}
+      />
+      {Array.from({ length: 8 }, (_, i) => {
+        const angle = (i * Math.PI) / 4 - Math.PI / 2;
+        // Alternate long and short sparks; start past the star's edge so they're never hidden under it.
+        const r = i % 2 ? radius * 0.75 : radius;
+        const x = Math.cos(angle);
+        const y = Math.sin(angle);
+        return (
+          <motion.span
+            key={i}
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute left-1/2 top-1/2 rounded-full',
+              i % 2 ? '-ml-[2px] -mt-[2px] h-1 w-1 bg-amber-300' : '-ml-[3px] -mt-[3px] h-1.5 w-1.5 bg-amber-400',
+            )}
+            initial={{ x: x * r * 0.4, y: y * r * 0.4, scale: 0.4, opacity: 0 }}
+            animate={{ x: [x * r * 0.4, x * r * 0.85, x * r], y: [y * r * 0.4, y * r * 0.85, y * r], scale: [0.4, 1.2, 0], opacity: [0, 1, 0] }}
+            transition={{ ...MOTION.gentle, times: [0, 0.35, 1] }}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+// Animates only when `starred` changes while mounted; key it by thread so switching threads doesn't count.
+export function StarIcon({ starred }: { starred: boolean }) {
+  const reduceMotion = useReducedMotion();
+  const prev = useRef(starred);
+  const [play, setPlay] = useState(0);
+  useEffect(() => {
+    if (prev.current === starred) return;
+    prev.current = starred;
+    setPlay((p) => p + 1);
+  }, [starred]);
+
+  const icon = <Star className={cn(starred && STARRED)} />;
+  if (reduceMotion) return icon;
+  return (
+    <span className="relative inline-flex">
+      <motion.span
+        key={play}
+        className="inline-flex"
+        animate={play ? { scale: starred ? [1, 0.6, 1.25, 1] : [1, 0.8, 1] } : undefined}
+        transition={starred ? MOTION.pop : MOTION.snappy}
+      >
+        {icon}
+      </motion.span>
+      {play > 0 && starred && <Burst key={`burst-${play}`} radius={16} />}
+    </span>
+  );
+}
+
+// Pops in with a burst when a thread becomes starred; already-starred rows mount silently.
+export function StarBadge({ starred }: { starred: boolean }) {
+  const reduceMotion = useReducedMotion();
+  if (reduceMotion) return starred ? <Star className={cn('h-3 w-3', STARRED)} /> : null;
+  return (
+    <AnimatePresence initial={false}>
+      {starred && (
+        <motion.span
+          key="star"
+          className="relative inline-flex"
+          initial={{ scale: 0 }}
+          animate={{ scale: [0, 1.3, 1] }}
+          exit={{ scale: 0, opacity: 0 }}
+          transition={MOTION.pop}
+        >
+          <Star className={cn('h-3 w-3', STARRED)} />
+          <Burst radius={10} />
+        </motion.span>
+      )}
+    </AnimatePresence>
   );
 }
 

@@ -11,12 +11,12 @@ import {
   type DragStartEvent,
   type DropAnimation,
 } from '@dnd-kit/core';
-import { Columns3, Paperclip, Rows3, Search, Sparkles, SquarePen, Star, X } from 'lucide-react';
+import { Columns3, Paperclip, Rows3, Search, Sparkles, SquarePen, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
-import { Avatar, Button } from '@/components/ui';
+import { Avatar, Button, StarBadge } from '@/components/ui';
 import type { Lane } from '@/db';
 import { useAccounts } from '@/hooks/data';
 import { EASE_CSS, fade, MOTION } from '@/lib/motion';
@@ -72,7 +72,7 @@ function CardBody({ thread, account, showAccount }: { thread: Thread; account?: 
         {thread.messageCount > 1 && <span>{thread.messageCount} messages</span>}
         <span className="ml-auto flex items-center gap-1.5">
           {thread.hasAttachments && <Paperclip className="h-3 w-3" />}
-          {thread.starred && <Star className="h-3 w-3 fill-amber-400 text-amber-400" />}
+          <StarBadge starred={thread.starred} />
         </span>
       </div>
     </>
