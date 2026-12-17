@@ -10,8 +10,8 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { Columns3, Paperclip, Rows3, Search, Sparkles, SquarePen, Star, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar, Button } from '@/components/ui';
 import type { Lane } from '@/db';
@@ -21,6 +21,8 @@ import { cn, displayName, formatListDate } from '@/lib/utils';
 import { useUI } from '@/store/ui';
 import { autoSort, LANES, moveToLane } from '@/sync/lanes';
 import { useBoard } from './useBoard';
+
+const FLASH_MS = 1200;
 
 function primarySender(t: Thread, me?: string) {
   return [...t.participants].reverse().find((p) => p.email.toLowerCase() !== me) ?? t.participants[0] ?? { email: '?' };
@@ -60,6 +62,8 @@ function Card({
   showAccount,
   selected,
   faded,
+  flashAt,
+  color,
   onOpen,
 }: {
   thread: Thread;
@@ -67,9 +71,12 @@ function Card({
   showAccount: boolean;
   selected: boolean;
   faded: boolean;
+  flashAt?: number;
+  color: string;
   onOpen: () => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: thread.id, data: { thread } });
+  const reduceMotion = useReducedMotion();
   return (
     <motion.div
       layout="position"
@@ -80,7 +87,7 @@ function Card({
       {...listeners}
       onClick={onOpen}
       className={cn(
-        'group cursor-grab select-none rounded-xl border bg-elevated p-3 shadow-xs outline-none transition-[box-shadow,transform,opacity] active:cursor-grabbing',
+        'group relative cursor-grab select-none rounded-xl border bg-elevated p-3 shadow-xs outline-none transition-[box-shadow,transform,opacity] active:cursor-grabbing',
         'hover:-translate-y-px hover:shadow-md focus-visible:ring-2 focus-visible:ring-accent/50',
         selected ? 'border-accent/60 ring-2 ring-accent/25' : 'border-border',
         isDragging && 'opacity-30',
@@ -88,6 +95,20 @@ function Card({
       )}
     >
       <CardBody thread={thread} account={account} showAccount={showAccount} />
+      {flashAt && (
+        <motion.span
+          key={flashAt}
+          aria-hidden
+          className="pointer-events-none absolute -inset-px rounded-xl"
+          style={{
+            boxShadow: `0 0 0 2px ${color}, 0 10px 30px -8px ${color}`,
+            backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)`,
+          }}
+          initial={{ opacity: 1, scale: reduceMotion ? 1 : 0.98 }}
+          animate={{ opacity: 0, scale: reduceMotion ? 1 : 1.03 }}
+          transition={{ duration: 0.9, ease: 'easeOut', delay: 0.12 }}
+        />
+      )}
     </motion.div>
   );
 }
@@ -95,13 +116,16 @@ function Card({
 function Column({
   lane,
   threads,
+  pulseAt,
   children,
 }: {
   lane: (typeof LANES)[number];
   threads: Thread[];
+  pulseAt?: number;
   children: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: lane.id });
+  const reduceMotion = useReducedMotion();
   const unread = threads.filter((t) => t.unread).length;
   return (
     <div
@@ -114,7 +138,25 @@ function Column({
       <div className="flex items-center gap-2 px-3.5 pb-2 pt-3">
         <span className="h-2.5 w-2.5 rounded-full" style={{ background: lane.color }} />
         <span className="text-[13.5px] font-semibold">{lane.title}</span>
-        <span className="rounded-full bg-bg px-1.5 text-[11px] font-medium tabular-nums text-subtle">{threads.length}</span>
+        <motion.span
+          key={pulseAt ?? 0}
+          initial={pulseAt && !reduceMotion ? { scale: 1.35 } : false}
+          animate={{ scale: 1 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+          className="relative overflow-hidden rounded-full bg-bg px-1.5 text-[11px] font-medium tabular-nums text-subtle"
+        >
+          {pulseAt && (
+            <motion.span
+              aria-hidden
+              className="absolute inset-0 rounded-full"
+              style={{ backgroundColor: lane.color }}
+              initial={{ opacity: 0.85 }}
+              animate={{ opacity: 0 }}
+              transition={{ duration: 0.8, ease: 'easeOut' }}
+            />
+          )}
+          <span className="relative">{threads.length}</span>
+        </motion.span>
         {unread > 0 && <span className="text-[11px] text-accent">{unread} new</span>}
       </div>
       <div className="px-3.5 pb-2 text-[11.5px] text-subtle">{lane.hint}</div>
@@ -154,6 +196,26 @@ export function Board() {
   const [dragging, setDragging] = useState<Thread | null>(null);
   const [sorting, setSorting] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const lastLane = useRef(new Map<string, Lane>());
+  const flashAt = useRef(new Map<string, number>());
+
+  // Compare against the lane each card was last rendered in, so every move source (drag, keys, auto-sort, undo, sync) flashes.
+  useMemo(() => {
+    if (!board) return;
+    const now = Date.now();
+    for (const lane of LANES) {
+      for (const t of board[lane.id]) {
+        const prev = lastLane.current.get(t.id);
+        if (prev && prev !== lane.id) flashAt.current.set(t.id, now);
+        lastLane.current.set(t.id, lane.id);
+      }
+    }
+  }, [board]);
+
+  const recentFlash = (id: string) => {
+    const at = flashAt.current.get(id);
+    return at && Date.now() - at < FLASH_MS ? at : undefined;
+  };
 
   useEffect(() => {
     ui.setVisibleIds(LANES.flatMap((l) => board?.[l.id].map((t) => t.id) ?? []));
@@ -232,8 +294,12 @@ export function Board() {
         <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-6 pb-6">
           {LANES.map((lane) => {
             const threads = board?.[lane.id] ?? [];
+            const pulseAt = threads.reduce<number | undefined>((max, t) => {
+              const at = recentFlash(t.id);
+              return at && (!max || at > max) ? at : max;
+            }, undefined);
             return (
-              <Column key={lane.id} lane={lane} threads={threads}>
+              <Column key={lane.id} lane={lane} threads={threads} pulseAt={pulseAt}>
                 <AnimatePresence initial={false}>
                   {threads.map((t) => (
                     <Card
@@ -243,6 +309,8 @@ export function Board() {
                       showAccount={accounts.length > 1}
                       selected={t.id === ui.selectedThreadId}
                       faded={lane.id === 'done'}
+                      flashAt={recentFlash(t.id)}
+                      color={lane.color}
                       onOpen={() => ui.select(t.id)}
                     />
                   ))}

@@ -90,6 +90,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - `resolveLane()`: a newer unread message bounces `waiting` and `done` threads back to the inbox.
 - Ways to move a card: drag and drop (dnd-kit, 6px activation distance), keys `1`–`5`, or the lane bar in `ReaderSheet`. Every move offers Undo.
 - Auto-sort uses Claude (`classifyThreads`) when an AI key is set; otherwise it falls back to `heuristicLabel`. It never auto-archives.
+- Lane-change highlight: `Board` remembers each card's last-rendered lane (`lastLane` ref). When a card appears in a different lane, a lane-colored ring/tint overlay fades out on the card and the column count pill pulses (`FLASH_MS`). This covers every move source with no hooks in the sync code. It respects `useReducedMotion()`.
 - `V` toggles board/classic and `g b` opens the board. Sidebar folder clicks switch to the classic layout.
 
 ## Demo mode
