@@ -67,7 +67,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 
 ## Security rules (keep these)
 - Untrusted email HTML: render it only through `sanitizeEmail()` (DOMPurify) inside the sandboxed iframe in `MessageBody.tsx`. The sandbox is `allow-same-origin allow-popups` with **no** `allow-scripts`, plus a srcdoc CSP that blocks remote loads unless the user clicks "Load images".
-- The iframe needs a matching `color-scheme`, or it paints opaque white in dark mode.
+- The iframe needs a matching `color-scheme`, or it paints opaque white in dark mode. Only HTML that sets its own colors (`STYLED_RE`: color/background in `style`, `bgcolor`, `<font color>`, `<style>`) gets the white card in dark mode; unstyled HTML (e.g. our own sent mail) follows the theme.
 - Body reveal (`MessageBody`): plain text streams in word by word (`.w` spans built from individually escaped and linkified tokens); HTML gets a CSS mask sweep. It is CSS-only (no iframe scripts), plays once per mount (`played` ref), and `srcDoc` is keyed on content, not the `message` object, so live-query re-emits don't reload it. `MessageCard` expands with `GrowBody` (animates real height).
 - Links in emails open externally via `platform.openExternal`, only for `http(s):` and `mailto:`.
 - MIME building (`src/lib/mime.ts`) strips CR/LF from all header input to prevent header injection. Keep the tests in `mime.test.ts`.

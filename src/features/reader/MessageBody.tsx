@@ -17,6 +17,9 @@ a{color:#2383e2}`;
 
 const REVEAL_MS = 520;
 
+// HTML that sets its own colors assumes a white page; anything else can follow the app theme.
+const STYLED_RE = /\bstyle\s*=\s*("[^"]*|'[^']*)\b(?:color|background)[\w-]*\s*:|\bbgcolor\s*=|<font\b[^>]*\bcolor\s*=|<style\b/i;
+
 const WORD_CSS = `@media (prefers-reduced-motion:no-preference){
 .w{animation:lumen-word .34s ${EASE_CSS} both}
 @keyframes lumen-word{from{opacity:0;filter:blur(4px)}to{opacity:1;filter:none}}}`;
@@ -52,7 +55,8 @@ export function MessageBody({ message, allowRemote }: { message: Message; allowR
   const dark = useIsDark();
   const { html, text, snippet } = message;
   const isHtml = !!html;
-  const scheme = !isHtml && dark ? 'dark' : 'light';
+  const onWhite = isHtml && STYLED_RE.test(html);
+  const scheme = !onWhite && dark ? 'dark' : 'light';
 
   // Keyed on content, not the message object: live-query re-emits would otherwise reload the iframe.
   const srcDoc = useMemo(() => {
@@ -62,9 +66,10 @@ export function MessageBody({ message, allowRemote }: { message: Message; allowR
       : `<pre>${reveal ? streamWords(text ?? snippet) : linkify(escapeHtml(text ?? snippet))}</pre>`;
     const motion = reveal ? (isHtml ? SWEEP_CSS : WORD_CSS) : '';
     const csp = `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:${allowRemote ? ' https: http:' : ''}`;
-    const color = !isHtml && dark ? 'color:rgba(255,255,255,.93);' : 'color:#16131f;';
-    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}"><style>${BASE_CSS}body{${color}}${motion}</style></head><body>${body}</body></html>`;
-  }, [html, text, snippet, allowRemote, dark, isHtml, scheme]);
+    const color = scheme === 'dark' ? 'color:rgba(255,255,255,.93);' : 'color:#16131f;';
+    const link = scheme === 'dark' ? 'a{color:#7ab7ff}' : '';
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}"><style>${BASE_CSS}body{${color}}${link}${motion}</style></head><body>${body}</body></html>`;
+  }, [html, text, snippet, allowRemote, isHtml, scheme]);
 
   useEffect(() => {
     const frame = ref.current;
@@ -99,7 +104,7 @@ export function MessageBody({ message, allowRemote }: { message: Message; allowR
   }, [srcDoc]);
 
   return (
-    <div className={isHtml ? 'rounded-lg bg-white p-1 dark:p-4' : undefined}>
+    <div className={onWhite ? 'rounded-lg bg-white p-1 dark:p-4' : undefined}>
       <iframe
         ref={ref}
         title={message.subject || 'Message'}
