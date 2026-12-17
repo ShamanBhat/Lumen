@@ -21,7 +21,7 @@ import {
   type PanInfo,
   type Variants,
 } from 'motion/react';
-import { SPRING } from '@/lib/motion';
+import { MOTION, RELEASE } from '@/lib/motion';
 import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { Kbd } from '@/components/ui';
 import { useBoard } from '@/features/board/useBoard';
@@ -53,7 +53,7 @@ const deckVariants: Variants = {
 
 const fadeVariants: Variants = { enter: { opacity: 0 }, center: { opacity: 1 }, exit: { opacity: 0 } };
 
-const cardTransition = { ...SPRING.sheet, zIndex: { duration: 0 } };
+const cardTransition = { ...MOTION.sheet, zIndex: { duration: 0 } };
 const stackLayer = 'absolute rounded-2xl border border-[var(--glass-border)] bg-[var(--column)]';
 const navButton =
   'grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--glass-border)] bg-elevated text-muted shadow-xs backdrop-blur transition-all hover:text-fg hover:shadow-md active:scale-95 disabled:pointer-events-none disabled:opacity-30';
@@ -88,7 +88,7 @@ function DeckCard({
 
   const onDragEnd = (_: unknown, { offset, velocity }: PanInfo) => {
     const delta = offset.x < -SWIPE_PX || velocity.x < -SWIPE_VELOCITY ? 1 : offset.x > SWIPE_PX || velocity.x > SWIPE_VELOCITY ? -1 : 0;
-    if (!delta || !onSwipe(delta)) animate(x, 0, SPRING.snappy);
+    if (!delta || !onSwipe(delta)) animate(x, 0, RELEASE);
   };
 
   return (
@@ -248,7 +248,7 @@ export function Focus() {
             <motion.div
               className="h-full rounded-full bg-accent"
               animate={{ width: `${Math.round(progress * 100)}%` }}
-              transition={SPRING.gentle}
+              transition={MOTION.gentle}
             />
           </div>
           <span className="text-[12px] tabular-nums text-subtle">
@@ -285,7 +285,7 @@ export function Focus() {
                   key={`back-${current.id}`}
                   initial={reduceMotion ? false : { y: dir === 'prev' ? -6 : 6 }}
                   animate={{ y: 0 }}
-                  transition={SPRING.sheet}
+                  transition={MOTION.sheet}
                   className={cn(stackLayer, 'inset-x-10 bottom-0 top-6')}
                 />
               )}
@@ -294,7 +294,7 @@ export function Focus() {
                   key={`mid-${current.id}`}
                   initial={reduceMotion ? false : { y: dir === 'prev' ? -4 : 4 }}
                   animate={{ y: 0 }}
-                  transition={SPRING.sheet}
+                  transition={MOTION.sheet}
                   className={cn(stackLayer, 'inset-x-5 bottom-0 top-3')}
                 />
               )}

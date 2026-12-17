@@ -17,7 +17,7 @@ import { Sidebar } from '@/features/sidebar/Sidebar';
 import { ThreadList } from '@/features/thread-list/ThreadList';
 import { useAccounts, useApplyTheme } from '@/hooks/data';
 import { useGlobalShortcuts } from '@/hooks/useShortcuts';
-import { SPRING } from '@/lib/motion';
+import { MOTION } from '@/lib/motion';
 import { useUI } from '@/store/ui';
 import { startBackgroundSync } from '@/sync/engine';
 
@@ -50,7 +50,7 @@ export default function App() {
   if (accounts === undefined) return null;
 
   return (
-    <MotionConfig transition={SPRING.snappy}>
+    <MotionConfig transition={MOTION.snappy}>
       {accounts.length === 0 ? (
         <Onboarding />
       ) : layout !== 'classic' ? (

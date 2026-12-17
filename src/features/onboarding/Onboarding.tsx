@@ -43,7 +43,7 @@ export function Onboarding() {
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={fade(0.5)}
+        transition={fade(0.6)}
         className="glass relative w-[460px] space-y-8 rounded-3xl p-10"
       >
         <div className="space-y-4">

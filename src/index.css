@@ -17,9 +17,10 @@
   --color-hover: var(--hover);
   --color-selected: var(--selected);
   --color-danger: var(--danger);
-  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
-  --default-transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
-  --default-transition-duration: 200ms;
+  --ease-out: cubic-bezier(0.45, 0, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
+  --default-transition-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+  --default-transition-duration: 240ms;
 }
 
 /*

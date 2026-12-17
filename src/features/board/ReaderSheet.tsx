@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { X } from 'lucide-react';
 import { motion } from 'motion/react';
-import { SPRING } from '@/lib/motion';
+import { MOTION } from '@/lib/motion';
 import { Kbd } from '@/components/ui';
 import { db } from '@/db';
 import { Reader } from '@/features/reader/Reader';
@@ -52,7 +52,7 @@ export function ReaderSheet() {
         initial={{ x: 60, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         exit={{ x: 60, opacity: 0 }}
-        transition={SPRING.sheet}
+        transition={MOTION.sheet}
         className="absolute inset-y-2 right-2 z-30 flex w-[min(780px,72%)] flex-col overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-[var(--sheet)] shadow-[0_30px_90px_-20px_rgba(30,10,80,0.45)] backdrop-blur-2xl"
       >
         <LaneBar />

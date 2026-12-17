@@ -13,9 +13,9 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { fade } from '@/lib/motion';
-import { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { fade, MOTION } from '@/lib/motion';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar, IconButton, Kbd, Spinner } from '@/components/ui';
 import { db } from '@/db';
 import { openReply } from '@/features/composer/replies';
@@ -44,6 +44,32 @@ async function downloadAttachment(account: Account, message: Message, att: Attac
   }
 }
 
+// Animates real height (not scale) so text never squishes, and follows late iframe measurements.
+function GrowBody({ children }: { children: ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const measure = () => setHeight(el.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <motion.div
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height, opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={MOTION.sheet}
+      className="overflow-hidden"
+    >
+      <div ref={inner}>{children}</div>
+    </motion.div>
+  );
+}
+
 function MessageCard({
   message,
   account,
@@ -58,8 +84,30 @@ function MessageCard({
   allowRemote: boolean;
 }) {
   const recipients = [...message.to, ...message.cc].map(displayName).join(', ');
+  const reduceMotion = useReducedMotion();
+  const body = (
+    <div className="px-5 pb-5">
+      <MessageBody message={message} allowRemote={allowRemote} />
+      {message.attachments.length > 0 && account && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {message.attachments.map((att) => (
+            <button
+              key={att.id}
+              onClick={() => void downloadAttachment(account, message, att)}
+              className="group flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-[12.5px] hover:bg-hover"
+            >
+              <Paperclip className="h-3.5 w-3.5 text-subtle" />
+              <span className="max-w-[200px] truncate font-medium">{att.filename}</span>
+              <span className="text-subtle">{formatBytes(att.size)}</span>
+              <Download className="h-3.5 w-3.5 text-subtle opacity-0 group-hover:opacity-100" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
   return (
-    <article className="rounded-xl border border-border bg-elevated shadow-xs">
+    <article className={cn('rounded-xl border border-border bg-elevated transition-shadow', expanded ? 'shadow-sm' : 'shadow-xs')}>
       <header onClick={onToggle} className="flex cursor-default items-start gap-3 px-5 py-3.5">
         <Avatar address={message.from} size={34} />
         <div className="min-w-0 flex-1">
@@ -75,26 +123,10 @@ function MessageCard({
           </div>
         </div>
       </header>
-      {expanded && (
-        <div className="px-5 pb-5">
-          <MessageBody message={message} allowRemote={allowRemote} />
-          {message.attachments.length > 0 && account && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {message.attachments.map((att) => (
-                <button
-                  key={att.id}
-                  onClick={() => void downloadAttachment(account, message, att)}
-                  className="group flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-[12.5px] hover:bg-hover"
-                >
-                  <Paperclip className="h-3.5 w-3.5 text-subtle" />
-                  <span className="max-w-[200px] truncate font-medium">{att.filename}</span>
-                  <span className="text-subtle">{formatBytes(att.size)}</span>
-                  <Download className="h-3.5 w-3.5 text-subtle opacity-0 group-hover:opacity-100" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+      {reduceMotion ? (
+        expanded && body
+      ) : (
+        <AnimatePresence>{expanded && <GrowBody key="body">{body}</GrowBody>}</AnimatePresence>
       )}
     </article>
   );
@@ -194,7 +226,7 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={fade(0.2)}
+            transition={fade(0.26)}
             className="mx-auto max-w-3xl space-y-4 px-8 py-8"
           >
             <div>

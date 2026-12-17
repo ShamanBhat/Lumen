@@ -19,15 +19,15 @@ import { useShallow } from 'zustand/react/shallow';
 import { Avatar, Button } from '@/components/ui';
 import type { Lane } from '@/db';
 import { useAccounts } from '@/hooks/data';
-import { EASE_CSS, fade, SPRING } from '@/lib/motion';
+import { EASE_CSS, fade, MOTION } from '@/lib/motion';
 import type { Account, Thread } from '@/lib/types';
 import { cn, displayName, formatListDate } from '@/lib/utils';
 import { useUI } from '@/store/ui';
 import { autoSort, LANES, moveToLane } from '@/sync/lanes';
 import { useBoard, type BoardData } from './useBoard';
 
-const FLASH_MS = 1200;
-const DROP_MS = 240;
+const FLASH_MS = 1700;
+const DROP_MS = 300;
 const DROP_EASE = EASE_CSS;
 
 const hideActiveCard = defaultDropAnimationSideEffects({ styles: { active: { opacity: '0' } } });
@@ -104,10 +104,10 @@ function Card({
   const reduceMotion = useReducedMotion();
   return (
     <motion.div
-      // The drag overlay already flew the dropped card into place; a layout spring would move it a second time.
+      // The drag overlay already flew the dropped card into place; a second layout animation would move it again.
       layout={dropped ? false : 'position'}
       layoutId={dropped ? undefined : thread.id}
-      transition={SPRING.snappy}
+      transition={MOTION.snappy}
       ref={setNodeRef}
       {...attributes}
       {...listeners}
@@ -132,7 +132,7 @@ function Card({
           }}
           initial={{ opacity: 1, scale: reduceMotion ? 1 : 0.98 }}
           animate={{ opacity: 0, scale: reduceMotion ? 1 : 1.01 }}
-          transition={fade(0.9, dropped ? DROP_MS / 1000 : 0.12)}
+          transition={fade(1.3, dropped ? DROP_MS / 1000 : 0.15)}
         />
       )}
     </motion.div>
@@ -168,7 +168,7 @@ function Column({
           key={pulseAt ?? 0}
           initial={pulseAt && !reduceMotion ? { scale: 1.35 } : false}
           animate={{ scale: 1 }}
-          transition={SPRING.pop}
+          transition={MOTION.pop}
           className="relative overflow-hidden rounded-full bg-bg px-1.5 text-[11px] font-medium tabular-nums text-subtle"
         >
           {pulseAt && (
@@ -178,7 +178,7 @@ function Column({
               style={{ backgroundColor: lane.color }}
               initial={{ opacity: 0.85 }}
               animate={{ opacity: 0 }}
-              transition={fade(0.8)}
+              transition={fade(1.1)}
             />
           )}
           <span className="relative">{threads.length}</span>

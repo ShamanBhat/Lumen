@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { SPRING } from '@/lib/motion';
+import { MOTION } from '@/lib/motion';
 import { useEffect, useMemo, useState } from 'react';
 import { briefDigest } from '@/ai/anthropic';
 import { Avatar, Button, IconButton, Spinner } from '@/components/ui';
@@ -205,7 +205,7 @@ export function Brief() {
                 key={s.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ ...SPRING.sheet, delay: 0.04 * i }}
+                transition={{ ...MOTION.sheet, delay: 0.04 * i }}
                 className={cn(
                   'rounded-2xl border border-[var(--glass-border)] bg-[var(--column)] p-2',
                   (s.id === 'reply' || s.id === 'people') && 'md:col-span-2',
