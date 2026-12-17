@@ -1,12 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { db } from '@/db';
+import { rankContacts, type Contact } from '@/lib/contacts';
 import { MOTION } from '@/lib/motion';
 import type { Account, Folder, Thread } from '@/lib/types';
 import { isHexColor, readableOn } from '@/lib/themes';
 import { matchesThread } from '@/lib/utils';
-import { useUI } from '@/store/ui';
+import { skyAt, type Sky } from '@/lib/sun';
+import { useUI, type View } from '@/store/ui';
+import { nextKey } from '@/sync/engine';
 
 export function useAccounts(): Account[] | undefined {
   return useLiveQuery(async () => (await db.accounts.toArray()).sort((a, b) => a.addedAt - b.addedAt), []);
@@ -14,6 +17,37 @@ export function useAccounts(): Account[] | undefined {
 
 export function useFolders(): Folder[] | undefined {
   return useLiveQuery(() => db.folders.toArray(), []);
+}
+
+/** False until the view's folder (the inboxes for virtual views) has synced its first page. */
+export function useViewSynced(view: View): boolean | undefined {
+  const folderId = view.kind === 'folder' ? view.folderId : null;
+  return useLiveQuery(async () => {
+    const ids = folderId ? [folderId] : await db.folders.where('role').equals('inbox').primaryKeys();
+    if (!ids.length) return false;
+    const metas = await db.meta.bulkGet(ids.map((id) => nextKey(String(id))));
+    return metas.every((m) => m !== undefined);
+  }, [folderId]);
+}
+
+export function useStarredCount(): number {
+  return (
+    useLiveQuery(async () => {
+      const trash = new Set(await db.folders.where('role').equals('trash').primaryKeys());
+      return db.threads.filter((t) => t.starred && !t.folderKeys.some((k) => trash.has(k))).count();
+    }, []) ?? 0
+  );
+}
+
+export function useContacts(): Contact[] | undefined {
+  return useLiveQuery(async () => {
+    const [threads, accounts] = await Promise.all([db.threads.toArray(), db.accounts.toArray()]);
+    const own = new Set(accounts.map((a) => a.email.toLowerCase()));
+    return rankContacts(
+      threads.flatMap((t) => t.participants.map((address) => ({ address, date: t.date }))),
+      own,
+    );
+  }, []);
 }
 
 export function useThreadList(): Thread[] | undefined {
@@ -55,6 +89,7 @@ export function useSelectedThread(pinnedId?: string): Thread | undefined {
 
 export function useIsDark(): boolean {
   const theme = useUI((s) => s.theme);
+  const sky = useSky(useUI((s) => s.palette) === 'daylight');
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -62,19 +97,37 @@ export function useIsDark(): boolean {
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
+  // Daylight ignores the mode setting: dark once the sun has set.
+  if (sky) return sky.body === 'moon';
   return theme === 'dark' || (theme === 'system' && systemDark);
 }
 
-export function useApplyTheme() {
+/** Current sun/moon position, refreshed every minute while `enabled`. */
+export function useSky(enabled: boolean): Sky | null {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!enabled) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, [enabled]);
+  return useMemo(() => (enabled ? skyAt(new Date(now)) : null), [enabled, now]);
+}
+
+export function useApplyTheme(): Sky | null {
   const dark = useIsDark();
   const palette = useUI((s) => s.palette);
   const accent = useUI((s) => s.accent);
-  const applied = useRef<{ dark: boolean; palette: string } | null>(null);
+  const sky = useSky(palette === 'daylight');
+  const phase = sky?.phase;
+  const applied = useRef<{ dark: boolean; palette: string; phase?: string } | null>(null);
   useEffect(() => {
     const root = document.documentElement;
     const apply = () => {
       root.classList.toggle('dark', dark);
       root.dataset.mode = dark ? 'dark' : 'light';
+      if (phase) root.dataset.sky = phase;
+      else delete root.dataset.sky;
       root.dataset.palette = palette;
       if (accent && isHexColor(accent)) {
         delete root.dataset.accent;
@@ -89,9 +142,9 @@ export function useApplyTheme() {
       syncThemeColor(getComputedStyle(root).getPropertyValue('--chrome').trim());
     };
     const prev = applied.current;
-    applied.current = { dark, palette };
-    // Fade mode/palette switches; first paint and live accent picking apply instantly.
-    const fade = !!prev && (prev.dark !== dark || prev.palette !== palette);
+    applied.current = { dark, palette, phase };
+    // Fade mode/palette/sky switches; first paint and live accent picking apply instantly.
+    const fade = !!prev && (prev.dark !== dark || prev.palette !== palette || prev.phase !== phase);
     if (!fade || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       apply();
       return;
@@ -110,7 +163,9 @@ export function useApplyTheme() {
       clearTimeout(timer);
       end();
     };
-  }, [dark, palette, accent]);
+  }, [dark, palette, accent, phase]);
+
+  return sky;
 }
 
 /** Replaces the media-scoped startup tags with one tag so a manual mode overrides the OS setting. */

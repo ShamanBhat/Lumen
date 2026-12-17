@@ -40,7 +40,7 @@ export function Button({
     <button
       type="button"
       className={cn(
-        'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-all active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5',
+        'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium transition-all active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5',
         variant === 'primary' && 'bg-accent text-accent-fg shadow-sm hover:brightness-110',
         variant === 'secondary' && 'border border-border bg-elevated text-fg shadow-sm hover:bg-hover',
         variant === 'ghost' && 'text-muted hover:bg-hover hover:text-fg',

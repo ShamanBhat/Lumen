@@ -15,3 +15,9 @@ export const MOTION = {
 export const RELEASE = { type: 'spring', stiffness: 420, damping: 40 } satisfies Transition;
 
 export const fade = (duration: number, delay = 0): Transition => ({ duration, delay, ease: EASE });
+
+// Uses `translate` so it composes with motion's `transform` on the same element.
+export function shake(el: Element | null) {
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate({ translate: ['0', '-7px', '6px', '-4px', '2px', '0'] }, { duration: 380, easing: EASE_CSS });
+}

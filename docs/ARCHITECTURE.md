@@ -87,12 +87,12 @@ Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multip
 | Feature | Purpose |
 | --- | --- |
 | `sidebar` | Accounts, folders, labels, layout entry |
-| `thread-list`, `reader` | Classic layout list and reader; `MessageBody` renders email safely |
-| `board` | Kanban lanes with drag and drop (dnd-kit), shared `ReaderSheet` slide-over |
+| `thread-list`, `reader` | Classic layout list and reader; `MessageBody` renders email safely; `QuickActions` shows smart chips from `lib/smart.ts` |
+| `board` | Kanban lanes with drag and drop (dnd-kit), shared `ReaderSheet` slide-over, or `DockedReader` in a split pane (`boardSplit`) |
 | `focus` | One-at-a-time card deck over the board's inbox lane |
 | `chat` | Threads grouped by counterparty, plain-text bubbles, quick reply |
 | `brief` | Daily brief sections, bulk archive, optional AI digest |
-| `composer` | TipTap v2 editor, `/` menu, attachments, reply/forward drafts |
+| `composer` | TipTap v2 editor, `/` menu, attachments, reply/forward drafts, address autocomplete (`lib/contacts.ts`, ranked from cached thread participants by frequency and recency) |
 | `command-palette` | cmdk palette for navigation and actions |
 | `settings` | Accounts, appearance (theme, palette, accent, layout), AI key, shortcuts |
 | `onboarding` | First run: sign in or explore demo mail |
@@ -101,7 +101,7 @@ Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multip
 
 ### `src/store/ui.ts`: UI state
 
-zustand v5. Persisted keys (`lumen-ui` in localStorage): `theme`, `palette`, `accent`, `aiModel`, `layout`, `homeLayout`. Everything else (selection, view, query, dialogs, toasts) is session state.
+zustand v5. Persisted keys (`lumen-ui` in localStorage): `theme`, `palette`, `accent`, `aiModel`, `layout`, `homeLayout`, `density`, `boardSplit`. Everything else (selection, view, query, dialogs, toasts, `syncedAt`) is session state.
 
 ### `src/ai/anthropic.ts`
 
@@ -111,8 +111,10 @@ Streaming Messages API client (SSE) for summaries, suggested replies, thread cla
 
 - **Tokens** live in `src/index.css` (Tailwind v4 `@theme inline`). Themes are palette × mode, scoped by `data-mode`, `data-palette` and `data-accent` on `<html>` (set by `useApplyTheme()` in `src/hooks/data.ts`). Palettes are listed in `src/lib/themes.ts`.
 - **Glass**: main panes use `.glass` (translucent background + backdrop blur) over a `--wallpaper` mesh gradient. Mode/palette switches fade the live DOM (`.theme-fade`) so the blur is preserved.
-- **Motion**: one easing curve for everything. `src/lib/motion.ts` exports `EASE`, `MOTION.snappy|sheet|gentle|pop` and a `RELEASE` spring for drag snap-back; CSS mirrors them via `--motion-ease` / `--motion-snappy` / `--motion-exit`. `MotionConfig` uses `reducedMotion="user"`.
+- **Motion**: one easing curve for everything. `src/lib/motion.ts` exports `EASE`, `MOTION.snappy|sheet|gentle|pop`, `shake()` (invalid-input feedback) and a `RELEASE` spring for drag snap-back; CSS mirrors them via `--motion-ease` / `--motion-snappy` / `--motion-exit`. `MotionConfig` uses `reducedMotion="user"`.
+- **Loading**: lists and the board show `.skeleton` shimmer placeholders until the view's folder has synced its first page (`useViewSynced`, based on the `next:<folderId>` meta key).
+- **Daylight (dynamic palette)**: `src/lib/sun.ts` (pure, tested) estimates sunrise/sunset from the date and the IANA time zone (a small zone → lat/lon table, no geolocation) and returns the sky phase (`dawn|day|dusk|night`, ±45 min around sunrise/sunset) plus the sun's or moon's progress across the sky. `useSky()` ticks every minute; `useApplyTheme()` sets `data-sky` on `<html>` (phase changes crossfade like palette switches) and returns the sky to `App`, which renders `SkyOrb` (portaled, fixed, `z-index: -1`, behind the glass) on an arc. Per-sky CSS blocks use `:where([data-sky=…])` so accent presets still win at equal specificity. It is marked `dynamic` in `PALETTES` (shown under "Dynamic themes" in Settings) and ignores the light/dark setting: `useIsDark()` is light while the sun is up and dark after sunset.
 
 ## Testing
 
-Vitest covers the pure modules: `lib/mime`, `lib/utils`, `sync/transform` and `sync/triage`. UI is verified manually in the browser.
+Vitest covers the pure modules: `lib/mime`, `lib/utils`, `lib/contacts`, `lib/smart`, `sync/transform` and `sync/triage`. UI is verified manually in the browser.

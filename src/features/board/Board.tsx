@@ -11,22 +11,23 @@ import {
   type DragStartEvent,
   type DropAnimation,
 } from '@dnd-kit/core';
-import { Columns3, Paperclip, Rows3, Search, Sparkles, SquarePen, X } from 'lucide-react';
+import { Columns3, PanelRight, Paperclip, Rows3, Search, Sparkles, SquarePen, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar, Burst, Button, StarBadge } from '@/components/ui';
 import type { Lane } from '@/db';
-import { useAccounts } from '@/hooks/data';
+import { useAccounts, useViewSynced } from '@/hooks/data';
 import { EASE_CSS, fade, MOTION } from '@/lib/motion';
 import type { Account, Thread } from '@/lib/types';
 import { cn, displayName, formatListDate } from '@/lib/utils';
-import { useUI } from '@/store/ui';
+import { useUI, type Density, type View } from '@/store/ui';
 import { autoSort, LANES, moveToLane } from '@/sync/lanes';
 import { useBoard, type BoardData } from './useBoard';
 
 const FLASH_MS = 1700;
+const INBOX_VIEW: View = { kind: 'inbox' };
 const DROP_MS = 300;
 const DROP_EASE = EASE_CSS;
 
@@ -51,7 +52,17 @@ function primarySender(t: Thread, me?: string) {
   return [...t.participants].reverse().find((p) => p.email.toLowerCase() !== me) ?? t.participants[0] ?? { email: '?' };
 }
 
-function CardBody({ thread, account, showAccount }: { thread: Thread; account?: Account; showAccount: boolean }) {
+function CardBody({
+  thread,
+  account,
+  showAccount,
+  density,
+}: {
+  thread: Thread;
+  account?: Account;
+  showAccount: boolean;
+  density: Density;
+}) {
   const sender = primarySender(thread, account?.email.toLowerCase());
   return (
     <>
@@ -62,13 +73,27 @@ function CardBody({ thread, account, showAccount }: { thread: Thread; account?: 
         </span>
         <span className="ml-auto shrink-0 text-[11px] tabular-nums text-subtle">{formatListDate(thread.date)}</span>
       </div>
-      <div className={cn('mt-2 line-clamp-2 text-[13.5px] leading-snug', thread.unread ? 'font-semibold' : 'font-medium text-fg/90')}>
+      <div
+        className={cn(
+          'mt-2 text-[13.5px] leading-snug',
+          density === 'compact' ? 'line-clamp-1' : 'line-clamp-2',
+          thread.unread ? 'font-semibold' : 'font-medium text-fg/90',
+        )}
+      >
         {thread.subject}
       </div>
-      <div className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-muted">{thread.snippet}</div>
-      <div className="mt-2.5 flex items-center gap-2 text-[11px] text-subtle">
+      {density !== 'compact' && (
+        <div
+          className={cn('mt-1 text-[12.5px] leading-relaxed text-muted', density === 'roomy' ? 'line-clamp-3' : 'line-clamp-2')}
+        >
+          {thread.snippet}
+        </div>
+      )}
+      <div className={cn('flex items-center gap-2 text-[11px] text-subtle', density === 'compact' ? 'mt-1.5' : 'mt-2.5')}>
         {thread.unread && <span className="rounded-full bg-accent/12 px-1.5 py-px font-semibold text-accent">New</span>}
-        {showAccount && account && <span className="h-1.5 w-1.5 rounded-full" style={{ background: account.color }} title={account.email} />}
+        {showAccount && account && (
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: account.color }} title={account.email} />
+        )}
         {thread.messageCount > 1 && <span>{thread.messageCount} messages</span>}
         <span className="ml-auto flex items-center gap-1.5">
           {thread.hasAttachments && <Paperclip className="h-3 w-3" />}
@@ -79,10 +104,31 @@ function CardBody({ thread, account, showAccount }: { thread: Thread; account?: 
   );
 }
 
+const CARD_PAD: Record<Density, string> = { compact: 'p-2.5', comfortable: 'p-3', roomy: 'p-4' };
+
+function SkeletonCards() {
+  return (
+    <div aria-hidden className="space-y-2">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="space-y-2.5 rounded-xl border border-border bg-elevated p-3" style={{ opacity: 1 - i * 0.25 }}>
+          <div className="flex items-center gap-2">
+            <div className="skeleton h-[22px] w-[22px] rounded-full" />
+            <div className="skeleton h-3 w-24 rounded-full" />
+            <div className="skeleton ml-auto h-2.5 w-8 rounded-full" />
+          </div>
+          <div className="skeleton h-3 w-4/5 rounded-full" />
+          <div className="skeleton h-2.5 w-3/5 rounded-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Card({
   thread,
   account,
   showAccount,
+  density,
   selected,
   faded,
   flashAt,
@@ -93,6 +139,7 @@ function Card({
   thread: Thread;
   account?: Account;
   showAccount: boolean;
+  density: Density;
   selected: boolean;
   faded: boolean;
   flashAt?: number;
@@ -114,14 +161,15 @@ function Card({
       {...listeners}
       onClick={onOpen}
       className={cn(
-        'group relative cursor-grab select-none rounded-xl border bg-elevated p-3 shadow-xs outline-none transition-[box-shadow,transform] active:cursor-grabbing',
+        'group relative cursor-grab select-none rounded-xl border bg-elevated shadow-xs outline-none transition-[box-shadow,transform] active:cursor-grabbing',
+        CARD_PAD[density],
         'hover:-translate-y-px hover:shadow-md focus-visible:ring-2 focus-visible:ring-accent/50',
         selected ? 'border-accent/60 ring-2 ring-accent/25' : 'border-border',
         isDragging && 'opacity-30',
         faded && !selected && 'opacity-60 hover:opacity-100',
       )}
     >
-      <CardBody thread={thread} account={account} showAccount={showAccount} />
+      <CardBody thread={thread} account={account} showAccount={showAccount} density={density} />
       {flashAt && (
         <motion.span
           key={flashAt}
@@ -144,11 +192,13 @@ function Column({
   lane,
   threads,
   pulseAt,
+  loading,
   children,
 }: {
   lane: (typeof LANES)[number];
   threads: Thread[];
   pulseAt?: number;
+  loading: boolean;
   children: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: lane.id });
@@ -200,7 +250,8 @@ function Column({
       {/* Top padding lives inside the scroller so the first card's flash glow isn't clipped. */}
       <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-3 pt-2">
         {children}
-        {threads.length === 0 && (
+        {loading && lane.id === 'inbox' && <SkeletonCards />}
+        {threads.length === 0 && !loading && (
           <div
             className={cn(
               'grid h-24 place-items-center rounded-xl border border-dashed text-[12px] text-subtle',
@@ -234,9 +285,7 @@ export function Board() {
   // Optimistic lanes so the drop animation can target the card's final slot before the live query catches up.
   const board = useMemo(() => {
     if (!liveBoard || !pending.size) return liveBoard;
-    const next = Object.fromEntries(
-      LANES.map((l) => [l.id, liveBoard[l.id].filter((t) => !pending.has(t.id))]),
-    ) as BoardData;
+    const next = Object.fromEntries(LANES.map((l) => [l.id, liveBoard[l.id].filter((t) => !pending.has(t.id))])) as BoardData;
     for (const [id, lane] of pending) {
       const thread = LANES.flatMap((l) => liveBoard[l.id]).find((t) => t.id === id);
       if (thread) next[lane] = [...next[lane], thread].sort((a, b) => b.date - a.date);
@@ -267,8 +316,12 @@ export function Board() {
       openComposer: s.openComposer,
       setLayout: s.setLayout,
       hasAiKey: s.hasAiKey,
+      density: s.density,
+      boardSplit: s.boardSplit,
+      setBoardSplit: s.setBoardSplit,
     })),
   );
+  const synced = useViewSynced(INBOX_VIEW);
   const [dragging, setDragging] = useState<Thread | null>(null);
   const [sorting, setSorting] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -330,6 +383,7 @@ export function Board() {
   };
 
   const total = board ? Object.values(board).reduce((n, l) => n + l.length, 0) - board.done.length : 0;
+  const loading = !board || (synced === false && LANES.every((l) => !board[l.id].length));
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
   return (
@@ -359,14 +413,29 @@ export function Board() {
               </button>
             )}
           </div>
-          <Button onClick={() => void runAutoSort()} disabled={sorting} title={ui.hasAiKey ? 'Sort the inbox with Claude' : 'Sort with rules (add an Anthropic key for AI)'}>
+          <Button
+            onClick={() => void runAutoSort()}
+            disabled={sorting}
+            title={ui.hasAiKey ? 'Sort the inbox with Claude' : 'Sort with rules (add an Anthropic key for AI)'}
+          >
             <Sparkles className={cn('text-violet-500', sorting && 'animate-spin')} />
             {sorting ? 'Sorting…' : 'Auto-sort'}
           </Button>
           <Button variant="primary" onClick={() => ui.openComposer()}>
             <SquarePen /> Compose
           </Button>
-          <div className="ml-1 flex rounded-lg border border-border p-0.5">
+          <button
+            className={cn(
+              'ml-1 grid h-8 w-8 place-items-center rounded-lg border transition active:scale-95',
+              ui.boardSplit ? 'border-accent/40 bg-accent/10 text-accent' : 'border-border text-subtle hover:text-fg',
+            )}
+            title={ui.boardSplit ? 'Open conversations in a sheet' : 'Open conversations side by side'}
+            aria-pressed={ui.boardSplit}
+            onClick={() => ui.setBoardSplit(!ui.boardSplit)}
+          >
+            <PanelRight className="h-4 w-4" />
+          </button>
+          <div className="flex rounded-lg border border-border p-0.5">
             <button className="grid h-7 w-7 place-items-center rounded-md bg-hover text-fg" title="Board">
               <Columns3 className="h-4 w-4" />
             </button>
@@ -390,7 +459,7 @@ export function Board() {
               return at && (!max || at > max) ? at : max;
             }, undefined);
             return (
-              <Column key={lane.id} lane={lane} threads={threads} pulseAt={pulseAt}>
+              <Column key={lane.id} lane={lane} threads={threads} pulseAt={pulseAt} loading={loading}>
                 <AnimatePresence initial={false}>
                   {threads.map((t) => (
                     <Card
@@ -398,6 +467,7 @@ export function Board() {
                       thread={t}
                       account={accountById.get(t.accountId)}
                       showAccount={accounts.length > 1}
+                      density={ui.density}
                       selected={t.id === ui.selectedThreadId}
                       faded={lane.id === 'done'}
                       flashAt={recentFlash(t.id)}
@@ -415,11 +485,17 @@ export function Board() {
         {createPortal(
           <DragOverlay dropAnimation={dropAnimation}>
             {dragging && (
-              <div className="w-[284px] rotate-[2.5deg] cursor-grabbing rounded-xl border border-accent/40 bg-elevated p-3 shadow-xl ring-1 ring-black/5 will-change-transform">
+              <div
+                className={cn(
+                  'w-[284px] rotate-[2.5deg] cursor-grabbing rounded-xl border border-accent/40 bg-elevated shadow-xl ring-1 ring-black/5 will-change-transform',
+                  CARD_PAD[ui.density],
+                )}
+              >
                 <CardBody
                   thread={dragging}
                   account={accountById.get(dragging.accountId)}
                   showAccount={accounts.length > 1}
+                  density={ui.density}
                 />
               </div>
             )}

@@ -11,8 +11,10 @@ A modern email client for **Gmail** and **Outlook**, inspired by Notion and Appl
 - **Keyboard-first**: command palette (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>), Gmail-style shortcuts, `1`–`5` to move cards between lanes. See [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
 - **Optimistic and offline-tolerant**: actions apply instantly, queue in an outbox with retries, and offer Undo.
 - **AI, bring your own key** (Anthropic): thread summaries, suggested replies, board auto-sort and a daily digest. Optional; heuristics are used without a key.
-- **Rich composer**: TipTap editor with a `/` command menu and attachments.
-- **Themes**: light/dark/system × six palettes (Aurora, Ocean, Sunset, Forest, Graphite, Neon) with custom accents, on a glass-and-gradient design.
+- **Rich composer**: TipTap editor with a `/` command menu, attachments and address autocomplete from your recent correspondents.
+- **Smart quick actions** in the reader: copy one-time codes, track UPS/USPS/FedEx/DHL parcels, add invites to your calendar (`.ics`), call phone numbers and unsubscribe from newsletters.
+- **Themes**: light/dark/system × seven palettes (Aurora, Daylight, Ocean, Sunset, Forest, Graphite, Neon) with custom accents, on a glass-and-gradient design. Daylight is dynamic: the sky, accent, light/dark mode and a sun or moon drifting across the screen follow your local sunrise and sunset. Three list densities.
+- **Board split view**: open conversations in a slide-over sheet or docked side by side.
 - **Safe email rendering**: sanitized HTML in a script-less sandboxed iframe, remote images blocked until you allow them. See [docs/SECURITY.md](docs/SECURITY.md).
 - **Demo mode**: explore the app with sample mail, no account needed.
 
@@ -98,7 +100,7 @@ A deeper walkthrough is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Board lanes are stored locally and don't sync across devices.
 - Outlook attachments are limited to 3 MB per message; total attachments are capped at 20 MB. Forwarding doesn't include the original attachments.
 - Gmail's `gmail.modify` is a restricted scope: a public release requires Google verification. Organization policies may block consent to unverified apps.
-- No address autocomplete yet; no web CSP header (configure it at your host).
+- No web CSP header (configure it at your host).
 
 ## License
 

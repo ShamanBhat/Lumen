@@ -6,13 +6,14 @@ import { addAccount, reconnectAccount, removeAccount } from '@/auth/accounts';
 import { providerConfigured } from '@/auth/config';
 import { setApiKey } from '@/ai/anthropic';
 import { Button, Kbd, Spinner, modKey } from '@/components/ui';
-import { useAccounts } from '@/hooks/data';
+import { useAccounts, useSky } from '@/hooks/data';
+import type { Sky } from '@/lib/sun';
 import type { Account, ProviderKind } from '@/lib/types';
 import { ACCENTS, isHexColor, PALETTES, readableOn, type PaletteId } from '@/lib/themes';
 import { LAYOUTS } from '@/lib/layouts';
 import { cn, errorMessage } from '@/lib/utils';
 import { isTauri } from '@/platform';
-import { toast, useUI, type Layout, type SettingsTab, type Theme } from '@/store/ui';
+import { toast, useUI, type Density, type Layout, type SettingsTab, type Theme } from '@/store/ui';
 
 const TABS: { id: SettingsTab; label: string; icon: typeof Users }[] = [
   { id: 'accounts', label: 'Accounts', icon: Users },
@@ -98,9 +99,7 @@ function AccountsTab() {
               </div>
               <div className="ml-auto flex gap-2">
                 {reauth[a.id] && (
-                  <Button
-                    onClick={() => reconnectAccount(a).catch((e) => toast(errorMessage(e), { tone: 'error' }))}
-                  >
+                  <Button onClick={() => reconnectAccount(a).catch((e) => toast(errorMessage(e), { tone: 'error' }))}>
                     <TriangleAlert className="text-amber-500" /> Reconnect
                   </Button>
                 )}
@@ -133,17 +132,40 @@ function AccountsTab() {
   );
 }
 
-function ThemeHalf({ palette, mode }: { palette: PaletteId; mode: 'light' | 'dark' }) {
+function ThemeHalf({
+  palette,
+  mode,
+  sky,
+  full,
+}: {
+  palette: PaletteId;
+  mode: 'light' | 'dark';
+  sky: Sky | null;
+  full?: boolean;
+}) {
+  const daylight = palette === 'daylight' && sky;
   return (
     <div
       data-palette={palette}
       data-mode={mode}
+      data-sky={daylight ? sky.phase : undefined}
       className="absolute inset-0 flex gap-1.5 p-2 text-fg"
       style={{
         background: 'var(--wallpaper)',
-        clipPath: mode === 'dark' ? 'polygon(100% 0, 100% 100%, 0 100%)' : undefined,
+        clipPath: mode === 'dark' && !full ? 'polygon(100% 0, 100% 100%, 0 100%)' : undefined,
       }}
     >
+      {daylight && (
+        <span
+          className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{
+            left: `${6 + sky.progress * 88}%`,
+            top: `${88 - Math.sin(Math.PI * sky.progress) * 70}%`,
+            background: sky.body === 'sun' ? '#fff3c4' : '#ecebfa',
+            boxShadow: sky.body === 'sun' ? '0 0 10px 4px rgb(255 190 90 / 0.6)' : '0 0 8px 2px rgb(210 215 255 / 0.5)',
+          }}
+        />
+      )}
       <div className="flex w-[22%] flex-col gap-1 pt-1">
         <span className="h-1.5 w-3/4 rounded-full bg-[var(--subtle)]" />
         <span className="h-1.5 w-full rounded-full bg-[var(--selected)]" />
@@ -243,7 +265,7 @@ function LayoutPreview({ id }: { id: Layout }) {
 }
 
 function AppearanceTab() {
-  const { theme, setTheme, palette, setPalette, accent, setAccent, homeLayout, setHomeLayout } = useUI(
+  const { theme, setTheme, palette, setPalette, accent, setAccent, homeLayout, setHomeLayout, density, setDensity } = useUI(
     useShallow((s) => ({
       theme: s.theme,
       setTheme: s.setTheme,
@@ -253,15 +275,51 @@ function AppearanceTab() {
       setAccent: s.setAccent,
       homeLayout: s.homeLayout,
       setHomeLayout: s.setHomeLayout,
+      density: s.density,
+      setDensity: s.setDensity,
     })),
   );
+  const sky = useSky(true);
+  const densities: { id: Density; label: string }[] = [
+    { id: 'compact', label: 'Compact' },
+    { id: 'comfortable', label: 'Comfortable' },
+    { id: 'roomy', label: 'Roomy' },
+  ];
   const modes: { id: Theme; label: string; icon: typeof Sun }[] = [
     { id: 'light', label: 'Light', icon: Sun },
     { id: 'dark', label: 'Dark', icon: Moon },
     { id: 'system', label: 'System', icon: Monitor },
   ];
   const custom = accent && isHexColor(accent) ? accent : null;
-  const swatch = 'grid h-8 w-8 place-items-center rounded-full ring-offset-2 ring-offset-[var(--elevated)] transition-transform hover:scale-110 active:scale-95';
+  const dynamic = PALETTES.find((p) => p.id === palette)?.dynamic;
+  const swatch =
+    'grid h-8 w-8 place-items-center rounded-full ring-offset-2 ring-offset-[var(--elevated)] transition-transform hover:scale-110 active:scale-95';
+  const themeCard = (p: (typeof PALETTES)[number]) => (
+    <button key={p.id} onClick={() => setPalette(p.id)} className="group text-left">
+      <div
+        className={cn(
+          'relative aspect-[16/10] overflow-hidden rounded-xl border transition-all group-hover:-translate-y-0.5 group-hover:shadow-md group-active:translate-y-0 group-active:scale-[0.98]',
+          palette === p.id ? 'border-accent ring-2 ring-accent/40' : 'border-border',
+        )}
+      >
+        {p.dynamic ? (
+          <ThemeHalf palette={p.id} mode={sky?.body === 'moon' ? 'dark' : 'light'} sky={sky} full />
+        ) : (
+          <>
+            <ThemeHalf palette={p.id} mode="light" sky={sky} />
+            <ThemeHalf palette={p.id} mode="dark" sky={sky} />
+          </>
+        )}
+        {palette === p.id && (
+          <span className="absolute left-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-accent text-accent-fg shadow">
+            <Check className="h-3 w-3" />
+          </span>
+        )}
+      </div>
+      <div className="mt-2 text-[13px] font-medium">{p.name}</div>
+      <div className="text-[11.5px] text-subtle">{p.blurb}</div>
+    </button>
+  );
 
   return (
     <div className="space-y-8">
@@ -292,8 +350,15 @@ function AppearanceTab() {
         </div>
       </Section>
 
-      <Section title="Mode">
-        <div className="inline-flex rounded-xl border border-border bg-hover p-1">
+      <Section
+        title="Mode"
+        description={
+          dynamic ? 'Your current theme picks light or dark by itself. This setting applies to the other themes.' : undefined
+        }
+      >
+        <div
+          className={cn('inline-flex rounded-xl border border-border bg-hover p-1 transition-opacity', dynamic && 'opacity-60')}
+        >
           {modes.map((m) => (
             <button
               key={m.id}
@@ -311,28 +376,14 @@ function AppearanceTab() {
       </Section>
 
       <Section title="Theme" description="Every theme has a light and a dark version.">
-        <div className="grid grid-cols-3 gap-3">
-          {PALETTES.map((p) => (
-            <button key={p.id} onClick={() => setPalette(p.id)} className="group text-left">
-              <div
-                className={cn(
-                  'relative aspect-[16/10] overflow-hidden rounded-xl border transition-all group-hover:-translate-y-0.5 group-hover:shadow-md group-active:translate-y-0 group-active:scale-[0.98]',
-                  palette === p.id ? 'border-accent ring-2 ring-accent/40' : 'border-border',
-                )}
-              >
-                <ThemeHalf palette={p.id} mode="light" />
-                <ThemeHalf palette={p.id} mode="dark" />
-                {palette === p.id && (
-                  <span className="absolute left-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-accent text-accent-fg shadow">
-                    <Check className="h-3 w-3" />
-                  </span>
-                )}
-              </div>
-              <div className="mt-2 text-[13px] font-medium">{p.name}</div>
-              <div className="text-[11.5px] text-subtle">{p.blurb}</div>
-            </button>
-          ))}
-        </div>
+        <div className="grid grid-cols-3 gap-3">{PALETTES.filter((p) => !p.dynamic).map(themeCard)}</div>
+      </Section>
+
+      <Section
+        title="Dynamic themes"
+        description="Change through the day on their own and switch between light and dark for you."
+      >
+        <div className="grid grid-cols-3 gap-3">{PALETTES.filter((p) => p.dynamic).map(themeCard)}</div>
       </Section>
 
       <Section title="Accent color" description="Used for buttons, selection and highlights.">
@@ -363,7 +414,11 @@ function AppearanceTab() {
             className={cn(swatch, 'relative cursor-pointer overflow-hidden border border-border', custom && 'ring-2 ring-fg/60')}
             style={{ background: custom ?? 'conic-gradient(#ff5f6d, #ffc371, #47e891, #3fa7ff, #b06bff, #ff5f6d)' }}
           >
-            {custom ? <Check className="h-3.5 w-3.5" style={{ color: readableOn(custom) }} /> : <Plus className="h-3.5 w-3.5 text-white" />}
+            {custom ? (
+              <Check className="h-3.5 w-3.5" style={{ color: readableOn(custom) }} />
+            ) : (
+              <Plus className="h-3.5 w-3.5 text-white" />
+            )}
             <input
               type="color"
               value={custom ?? '#6b4dff'}
@@ -371,6 +426,23 @@ function AppearanceTab() {
               className="absolute inset-0 cursor-pointer opacity-0"
             />
           </label>
+        </div>
+      </Section>
+
+      <Section title="Density" description="How much room each conversation gets in lists and on the board.">
+        <div className="inline-flex rounded-xl border border-border bg-hover p-1">
+          {densities.map((d) => (
+            <button
+              key={d.id}
+              onClick={() => setDensity(d.id)}
+              className={cn(
+                'flex h-8 items-center rounded-lg px-4 text-[13px] font-medium transition-all active:scale-[0.98]',
+                density === d.id ? 'bg-elevated text-fg shadow-sm' : 'text-muted hover:text-fg',
+              )}
+            >
+              {d.label}
+            </button>
+          ))}
         </div>
       </Section>
     </div>
@@ -514,10 +586,22 @@ export function Settings() {
 export function GoogleLogo() {
   return (
     <svg viewBox="0 0 48 48" className="h-4 w-4" aria-hidden>
-      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
-      <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+      <path
+        fill="#FFC107"
+        d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
+      />
+      <path
+        fill="#FF3D00"
+        d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"
+      />
     </svg>
   );
 }

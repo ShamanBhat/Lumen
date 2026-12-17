@@ -2,9 +2,10 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useEffect, type ReactNode } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { getApiKey } from '@/ai/anthropic';
+import { SkyOrb } from '@/components/SkyOrb';
 import { Toaster } from '@/components/Toaster';
 import { Board } from '@/features/board/Board';
-import { ReaderSheet } from '@/features/board/ReaderSheet';
+import { DockedReader, ReaderSheet } from '@/features/board/ReaderSheet';
 import { Brief } from '@/features/brief/Brief';
 import { Chat } from '@/features/chat/Chat';
 import { CommandPalette } from '@/features/command-palette/CommandPalette';
@@ -46,7 +47,9 @@ export default function App() {
   const accounts = useAccounts();
   const layout = useUI((s) => s.layout);
   const selectedId = useUI((s) => s.selectedThreadId);
-  useApplyTheme();
+  const boardSplit = useUI((s) => s.boardSplit);
+  const docked = layout === 'board' && boardSplit && !!selectedId;
+  const sky = useApplyTheme();
   useGlobalShortcuts();
 
   useEffect(() => startBackgroundSync(), []);
@@ -60,6 +63,7 @@ export default function App() {
 
   return (
     <MotionConfig transition={MOTION.snappy} reducedMotion="user">
+      <SkyOrb sky={sky} />
       {accounts.length === 0 ? (
         <Onboarding />
       ) : (
@@ -70,17 +74,36 @@ export default function App() {
           </Panel>
           <ResizeHandle />
           {layout !== 'classic' ? (
-            <Panel id="main" order={2} minSize={40}>
-              <Glass>
-                <LayoutEnter key={layout}>
-                  {layout === 'board' && <Board />}
-                  {layout === 'focus' && <Focus />}
-                  {layout === 'chat' && <Chat />}
-                  {layout === 'brief' && <Brief />}
-                </LayoutEnter>
-                <AnimatePresence>{selectedId && layout !== 'focus' && <ReaderSheet key="sheet" />}</AnimatePresence>
-              </Glass>
-            </Panel>
+            <>
+              <Panel id="main" order={2} minSize={40}>
+                <Glass>
+                  <LayoutEnter key={layout}>
+                    {layout === 'board' && <Board />}
+                    {layout === 'focus' && <Focus />}
+                    {layout === 'chat' && <Chat />}
+                    {layout === 'brief' && <Brief />}
+                  </LayoutEnter>
+                  <AnimatePresence>{selectedId && layout !== 'focus' && !docked && <ReaderSheet key="sheet" />}</AnimatePresence>
+                </Glass>
+              </Panel>
+              {docked && (
+                <>
+                  <ResizeHandle />
+                  <Panel id="board-reader" order={3} defaultSize={38} minSize={28}>
+                    <motion.div
+                      className="h-full"
+                      initial={{ opacity: 0, x: 24 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={MOTION.sheet}
+                    >
+                      <Glass>
+                        <DockedReader />
+                      </Glass>
+                    </motion.div>
+                  </Panel>
+                </>
+              )}
+            </>
           ) : (
             <>
               <Panel id="list" order={2} defaultSize={32} minSize={22} maxSize={50}>

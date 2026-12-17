@@ -208,6 +208,79 @@
   --accent-fg: #ffffff;
 }
 
+/* Daylight: sky follows data-sky and mode follows the sun (set by useApplyTheme); :where keeps accent presets winning. */
+[data-palette='daylight'] {
+  --stars:
+    radial-gradient(1.5px 1.5px at 8% 14%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 17% 38%, #fff 50%, transparent 100%),
+    radial-gradient(2px 2px at 26% 9%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 34% 27%, #fff 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 45% 16%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 52% 44%, #fff 50%, transparent 100%),
+    radial-gradient(2px 2px at 61% 7%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 68% 31%, #fff 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 77% 19%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 84% 41%, #fff 50%, transparent 100%),
+    radial-gradient(2px 2px at 91% 11%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 4% 52%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 39% 58%, #fff 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 72% 55%, #fff 50%, transparent 100%),
+    radial-gradient(1px 1px at 96% 48%, #fff 50%, transparent 100%);
+}
+[data-palette='daylight'][data-mode='light'] {
+  --wallpaper:
+    radial-gradient(90% 50% at 50% 100%, #ffffff 0%, transparent 70%),
+    linear-gradient(180deg, #8fd0ff 0%, #c4e7ff 45%, #eef9ff 100%);
+  /* Thinner glass so the sun shows through. */
+  --bg: rgba(255, 255, 255, 0.4);
+  --column: rgba(255, 255, 255, 0.34);
+  --accent: #1f7ae0;
+  --accent-fg: #ffffff;
+}
+[data-palette='daylight'][data-mode='light']:where([data-sky='dawn']) {
+  --wallpaper:
+    radial-gradient(80% 45% at 10% 100%, #ffc890 0%, transparent 70%),
+    linear-gradient(180deg, #cfd8ff 0%, #ffd9e0 55%, #ffd2a8 100%);
+  --accent: #b86e00;
+  --accent-fg: #ffffff;
+}
+[data-palette='daylight'][data-mode='light']:where([data-sky='dusk']) {
+  --wallpaper:
+    radial-gradient(80% 45% at 90% 100%, #ffb27a 0%, transparent 70%),
+    linear-gradient(180deg, #8f80e0 0%, #f59bb0 55%, #ffc38a 100%);
+  --accent: #e5534b;
+  --accent-fg: #ffffff;
+}
+[data-palette='daylight'][data-mode='dark'] {
+  --wallpaper:
+    radial-gradient(90% 50% at 50% 100%, #3f8fc8 0%, transparent 70%),
+    linear-gradient(180deg, #0b2f55 0%, #17507f 55%, #2a76ad 100%);
+  --bg: rgba(8, 20, 38, 0.45);
+  --elevated: rgba(22, 38, 60, 0.88);
+  --sheet: rgba(12, 24, 42, 0.86);
+  --accent: #5cb3ff;
+  --accent-fg: #04213b;
+}
+[data-palette='daylight'][data-mode='dark']:where([data-sky='dawn']) {
+  --wallpaper:
+    radial-gradient(80% 45% at 10% 100%, #c46a3c 0%, transparent 70%),
+    linear-gradient(180deg, #1b1c4a 0%, #5a2f5e 60%, #a8573a 100%);
+  --accent: #fbbf24;
+  --accent-fg: #2a1a02;
+}
+[data-palette='daylight'][data-mode='dark']:where([data-sky='dusk']) {
+  --wallpaper:
+    radial-gradient(80% 45% at 90% 100%, #c2523f 0%, transparent 70%),
+    linear-gradient(180deg, #1a1440 0%, #5b1f4f 60%, #a3423a 100%);
+  --accent: #ff8a7a;
+  --accent-fg: #2a0c08;
+}
+[data-palette='daylight'][data-mode='dark']:where([data-sky='night']) {
+  --wallpaper: var(--stars), linear-gradient(180deg, #05071a 0%, #0b1130 55%, #18204a 100%);
+  --accent: #8b8cff;
+  --accent-fg: #0b0d33;
+}
+
 /* Accent overrides (after palettes so they win at equal specificity) */
 [data-accent='violet'][data-mode='light'] { --accent: #6b4dff; --accent-fg: #ffffff; }
 [data-accent='violet'][data-mode='dark'] { --accent: #9b87ff; --accent-fg: #ffffff; }
@@ -240,6 +313,13 @@
 [data-palette='graphite'][data-mode='dark'] { --chrome: #18191d; }
 [data-palette='neon'][data-mode='light'] { --chrome: #fbeefa; }
 [data-palette='neon'][data-mode='dark'] { --chrome: #1a0716; }
+[data-palette='daylight'][data-mode='light'] { --chrome: #8fd0ff; }
+[data-palette='daylight'][data-mode='dark'] { --chrome: #0b2f55; }
+[data-palette='daylight'][data-mode='light']:where([data-sky='dawn']) { --chrome: #cfd8ff; }
+[data-palette='daylight'][data-mode='light']:where([data-sky='dusk']) { --chrome: #8f80e0; }
+[data-palette='daylight'][data-mode='dark']:where([data-sky='dawn']) { --chrome: #1b1c4a; }
+[data-palette='daylight'][data-mode='dark']:where([data-sky='dusk']) { --chrome: #1a1440; }
+[data-palette='daylight'][data-mode='dark']:where([data-sky='night']) { --chrome: #05071a; }
 
 html {
   background-color: var(--chrome);
@@ -347,6 +427,21 @@ textarea,
     stroke-dasharray: 1 2;
     animation: lumen-draw 1.4s var(--motion-ease) 0.2s both;
   }
+  .skeleton {
+    background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--fg) 7%, transparent) 50%, transparent 70%);
+    background-size: 250% 100%;
+    animation: lumen-shimmer 1.6s var(--motion-ease) infinite;
+  }
+}
+
+/* Placeholder bars while the first page loads. */
+.skeleton {
+  background-color: var(--hover);
+}
+
+@keyframes lumen-shimmer {
+  from { background-position: 125% 0; }
+  to { background-position: -125% 0; }
 }
 
 @keyframes lumen-draw {

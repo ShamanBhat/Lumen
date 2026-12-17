@@ -8,6 +8,7 @@ export type Theme = 'system' | 'light' | 'dark';
 export type Layout = 'board' | 'classic' | 'focus' | 'chat' | 'brief';
 export type SettingsTab = 'accounts' | 'appearance' | 'ai' | 'shortcuts';
 export type Filters = { unread: boolean; starred: boolean; attachments: boolean };
+export type Density = 'compact' | 'comfortable' | 'roomy';
 
 export interface Toast {
   id: string;
@@ -45,6 +46,7 @@ interface UIState {
   settingsTab: SettingsTab;
   composer: ComposerState | null;
   syncing: boolean;
+  syncedAt: number | null;
   reauth: Record<string, true>;
   toasts: Toast[];
   theme: Theme;
@@ -53,7 +55,9 @@ interface UIState {
   accent: string | null;
   aiModel: string;
   hasAiKey: boolean;
-
+  density: Density;
+  /** Board shows the reader docked beside the lanes instead of as a sheet. */
+  boardSplit: boolean;
   setView: (view: View) => void;
   setLayout: (layout: Layout) => void;
   setHomeLayout: (layout: Layout) => void;
@@ -78,6 +82,8 @@ interface UIState {
   setAccent: (accent: string | null) => void;
   setAiModel: (model: string) => void;
   setHasAiKey: (has: boolean) => void;
+  setDensity: (density: Density) => void;
+  setBoardSplit: (on: boolean) => void;
 }
 
 export const useUI = create<UIState>()(
@@ -97,6 +103,7 @@ export const useUI = create<UIState>()(
       settingsTab: 'accounts',
       composer: null,
       syncing: false,
+      syncedAt: null,
       reauth: {},
       toasts: [],
       theme: 'system',
@@ -104,6 +111,8 @@ export const useUI = create<UIState>()(
       accent: null,
       aiModel: 'claude-sonnet-4-5',
       hasAiKey: false,
+      density: 'comfortable',
+      boardSplit: false,
 
       setView: (view) => set({ view, selectedThreadId: null, query: '', searchResults: null }),
       setLayout: (layout) => set({ layout, selectedThreadId: null }),
@@ -123,7 +132,7 @@ export const useUI = create<UIState>()(
           composer: { key: crypto.randomUUID(), to: [], cc: [], bcc: [], subject: '', html: '', attachments: [], ...init },
         }),
       closeComposer: () => set({ composer: null }),
-      setSyncing: (syncing) => set({ syncing }),
+      setSyncing: (syncing) => set(syncing ? { syncing } : { syncing, syncedAt: Date.now() }),
       markReauth: (accountId, needed) =>
         set((s) => {
           const reauth = { ...s.reauth };
@@ -142,8 +151,22 @@ export const useUI = create<UIState>()(
       setAccent: (accent) => set({ accent }),
       setAiModel: (aiModel) => set({ aiModel }),
       setHasAiKey: (hasAiKey) => set({ hasAiKey }),
+      setDensity: (density) => set({ density }),
+      setBoardSplit: (boardSplit) => set({ boardSplit }),
     }),
-    { name: 'lumen-ui', partialize: (s) => ({ theme: s.theme, palette: s.palette, accent: s.accent, aiModel: s.aiModel, layout: s.layout, homeLayout: s.homeLayout }) },
+    {
+      name: 'lumen-ui',
+      partialize: (s) => ({
+        theme: s.theme,
+        palette: s.palette,
+        accent: s.accent,
+        aiModel: s.aiModel,
+        layout: s.layout,
+        homeLayout: s.homeLayout,
+        density: s.density,
+        boardSplit: s.boardSplit,
+      }),
+    },
   ),
 );
 

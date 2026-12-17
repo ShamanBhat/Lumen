@@ -18,7 +18,8 @@ Email bodies render in `src/features/reader/MessageBody.tsx`:
 - The `srcdoc` carries its own **CSP**: `default-src 'none'`, inline styles only, `data:` images/fonts. Remote images are blocked (no tracking pixels) until the user clicks **Load images**, which adds `https:`/`http:` to `img-src` for that message.
 - `<meta name="referrer" content="no-referrer">` prevents leaking the app URL.
 - Plain-text mail is HTML-escaped token by token before linkification.
-- Links open externally through `platform.openExternal`, and only for `http(s):` and `mailto:` URLs.
+- Links open externally through `platform.openExternal`, and only for `http(s):`, `mailto:` and `tel:` URLs.
+- Reader quick actions (`src/lib/smart.ts`) read the message through an inert `DOMParser` document (no scripts, no fetches). Their links go through the same `openExternal` allowlist; unsubscribe links must be `http(s):` or `mailto:`. Calendar files are generated locally and downloaded, never fetched.
 
 ## Composing mail
 

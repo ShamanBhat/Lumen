@@ -19,12 +19,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { reconnectAccount } from '@/auth/accounts';
-import { IconButton, Kbd, Logo, Spinner, Wordmark, modKey } from '@/components/ui';
+import { IconButton, Kbd, Logo, Wordmark, Spinner, modKey } from '@/components/ui';
 import { db } from '@/db';
-import { useAccounts } from '@/hooks/data';
+import { useAccounts, useStarredCount } from '@/hooks/data';
 import type { Account, Folder, FolderRole } from '@/lib/types';
 import { layoutInfo } from '@/lib/layouts';
 import { MOTION } from '@/lib/motion';
@@ -199,8 +199,40 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
   );
 }
 
+function ago(ms: number) {
+  const s = Math.round(ms / 1000);
+  if (s < 45) return 'just now';
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+}
+
+function SyncStatus({ syncing, syncedAt }: { syncing: boolean; syncedAt: number | null }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const label = syncing ? 'Syncing…' : syncedAt ? `Synced ${ago(Math.max(0, now - syncedAt))}` : 'Up to date';
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span
+        key={label}
+        initial={{ opacity: 0, y: 3 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -3 }}
+        className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-subtle"
+        aria-live="polite"
+      >
+        {!syncing && <Check className="h-3 w-3" />}
+        {label}
+      </motion.span>
+    </AnimatePresence>
+  );
+}
+
 export function Sidebar() {
   const accounts = useAccounts() ?? [];
+  const starred = useStarredCount();
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const {
     layout,
@@ -209,6 +241,7 @@ export function Sidebar() {
     view: rawView,
     setView: rawSetView,
     syncing,
+    syncedAt,
     openComposer,
     openSettings,
     setPaletteOpen,
@@ -220,6 +253,7 @@ export function Sidebar() {
       view: s.view,
       setView: s.setView,
       syncing: s.syncing,
+      syncedAt: s.syncedAt,
       openComposer: s.openComposer,
       openSettings: s.openSettings,
       setPaletteOpen: s.setPaletteOpen,
@@ -281,6 +315,7 @@ export function Sidebar() {
           <NavItem
             icon={Star}
             label="Starred"
+            count={starred}
             active={sameView(view, { kind: 'starred' })}
             onClick={() => setView({ kind: 'starred' })}
           />
@@ -291,19 +326,9 @@ export function Sidebar() {
       </motion.nav>
 
       <footer className="flex items-center gap-1 border-t border-border px-3 py-2">
-        <span className="flex items-center gap-1.5 text-xs text-subtle">
-          {syncing ? (
-            <>
-              <Spinner className="h-3 w-3" /> Syncing…
-            </>
-          ) : (
-            <>
-              <Check className="h-3 w-3" /> Up to date
-            </>
-          )}
-        </span>
+        <SyncStatus syncing={syncing} syncedAt={syncedAt} />
         <IconButton label="Sync now" className="ml-auto" onClick={() => void syncAll()}>
-          <RefreshCw />
+          <RefreshCw className={cn(syncing && 'animate-spin')} />
         </IconButton>
         <IconButton label="Settings" onClick={() => openSettings()}>
           <SettingsIcon />

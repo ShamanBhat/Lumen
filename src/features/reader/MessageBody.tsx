@@ -81,7 +81,7 @@ export function MessageBody({ message, allowRemote }: { message: Message; allowR
       if (!anchor) return;
       e.preventDefault();
       const href = anchor.getAttribute('href') ?? '';
-      if (/^(https?:|mailto:)/i.test(href)) void platform.openExternal(href);
+      if (/^(https?:|mailto:|tel:)/i.test(href)) void platform.openExternal(href);
     };
 
     const onLoad = () => {

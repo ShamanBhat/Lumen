@@ -6,16 +6,38 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow';
 import { IconButton, Spinner, StarBadge, StarIcon } from '@/components/ui';
 import { db } from '@/db';
-import { useAccounts, useThreadList } from '@/hooks/data';
+import { useAccounts, useThreadList, useViewSynced } from '@/hooks/data';
 import type { Account, Thread } from '@/lib/types';
 import { MOTION } from '@/lib/motion';
 import { cn, displayName, formatListDate } from '@/lib/utils';
-import { useUI, type Filters } from '@/store/ui';
+import { useUI, type Density, type Filters } from '@/store/ui';
 import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { ensureFolderSynced, loadMore, remoteSearch } from '@/sync/engine';
 
-const ROW_HEIGHT = 92;
+const ROW_HEIGHT: Record<Density, number> = { compact: 64, comfortable: 92, roomy: 112 };
+const ROW_GAP = 6;
 const ENTER_WINDOW_MS = 150;
+
+function SkeletonRows({ density }: { density: Density }) {
+  return (
+    <div aria-hidden>
+      {Array.from({ length: 8 }, (_, i) => (
+        <div
+          key={i}
+          className="mx-2 my-[3px] flex flex-col justify-center gap-2.5 px-3 pl-7"
+          style={{ height: ROW_HEIGHT[density] - ROW_GAP, opacity: 1 - i * 0.11 }}
+        >
+          <div className="flex items-center gap-2">
+            <div className="skeleton h-3 rounded-full" style={{ width: `${30 + ((i * 17) % 25)}%` }} />
+            <div className="skeleton ml-auto h-2.5 w-10 rounded-full" />
+          </div>
+          <div className="skeleton h-3 rounded-full" style={{ width: `${60 + ((i * 23) % 30)}%` }} />
+          {density !== 'compact' && <div className="skeleton h-2.5 w-1/2 rounded-full" />}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function senders(t: Thread, me?: string) {
   const names = t.participants.map((p) => (p.email.toLowerCase() === me ? 'me' : displayName(p)));
@@ -28,20 +50,23 @@ function ThreadRow({
   account,
   selected,
   showAccount,
+  density,
   onSelect,
 }: {
   thread: Thread;
   account?: Account;
   selected: boolean;
   showAccount: boolean;
+  density: Density;
   onSelect: () => void;
 }) {
   return (
     <div
       data-thread-id={thread.id}
       onClick={onSelect}
+      style={{ height: ROW_HEIGHT[density] - ROW_GAP }}
       className={cn(
-        'group relative mx-2 flex h-[86px] cursor-default flex-col justify-center gap-0.5 rounded-lg px-3 transition-colors',
+        'group relative mx-2 flex cursor-default flex-col justify-center gap-0.5 rounded-lg px-3 transition-colors',
         selected ? 'bg-selected' : 'hover:bg-hover',
       )}
     >
@@ -63,7 +88,11 @@ function ThreadRow({
       <div className={cn('truncate pl-4 text-[13px]', thread.unread ? 'font-medium text-fg' : 'text-fg/80')}>
         {thread.subject}
       </div>
-      <div className="line-clamp-1 pl-4 text-[12.5px] text-muted">{thread.snippet}</div>
+      {density !== 'compact' && (
+        <div className={cn('pl-4 text-[12.5px] text-muted', density === 'roomy' ? 'line-clamp-2' : 'line-clamp-1')}>
+          {thread.snippet}
+        </div>
+      )}
 
       <div
         className="pointer-events-none absolute right-2 top-2 flex translate-y-0.5 items-center rounded-md border border-border bg-elevated opacity-0 shadow-sm transition group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100"
@@ -72,7 +101,12 @@ function ThreadRow({
         <IconButton label="Archive" shortcut="E" className="h-7 w-7" onClick={() => runThreadAction(thread, 'archive')}>
           <Archive />
         </IconButton>
-        <IconButton label={thread.starred ? 'Unstar' : 'Star'} shortcut="S" className="h-7 w-7" onClick={() => toggleStar(thread)}>
+        <IconButton
+          label={thread.starred ? 'Unstar' : 'Star'}
+          shortcut="S"
+          className="h-7 w-7"
+          onClick={() => toggleStar(thread)}
+        >
           <StarIcon key={thread.id} starred={thread.starred} />
         </IconButton>
         <IconButton
@@ -112,8 +146,10 @@ export function ThreadList() {
       filters: s.filters,
       toggleFilter: s.toggleFilter,
       setVisibleIds: s.setVisibleIds,
+      density: s.density,
     })),
   );
+  const synced = useViewSynced(ui.view);
   const folderName = useLiveQuery(
     async () => (ui.view.kind === 'folder' ? (await db.folders.get(ui.view.folderId))?.name : undefined),
     [ui.view],
@@ -138,11 +174,13 @@ export function ThreadList() {
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => ROW_HEIGHT[ui.density],
     overscan: 8,
   });
   const items = virtualizer.getVirtualItems();
   const lastIndex = items[items.length - 1]?.index ?? -1;
+
+  useEffect(() => virtualizer.measure(), [ui.density]);
 
   useEffect(() => ui.setVisibleIds(rows.map((t) => t.id)), [rows]);
 
@@ -179,6 +217,7 @@ export function ThreadList() {
   };
 
   const unreadCount = rows.filter((t) => t.unread).length;
+  const loading = !threads || (!rows.length && synced === false && !ui.query && ui.searchResults === null);
 
   return (
     <section className="flex h-full flex-col">
@@ -223,10 +262,14 @@ export function ThreadList() {
       </header>
 
       <div ref={parentRef} className="flex-1 overflow-y-auto pb-4">
-        {threads && rows.length === 0 ? (
+        {loading ? (
+          <SkeletonRows density={ui.density} />
+        ) : rows.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center text-subtle">
             <Mail className="h-8 w-8 opacity-40" strokeWidth={1.4} />
-            <p className="text-sm">{ui.query ? 'No matches. Press Enter to search the server.' : 'Nothing here. Enjoy the calm.'}</p>
+            <p className="text-sm">
+              {ui.query ? 'No matches. Press Enter to search the server.' : 'Nothing here. Enjoy the calm.'}
+            </p>
           </div>
         ) : (
           <div key={entry.gen} style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
@@ -237,7 +280,14 @@ export function ThreadList() {
               return (
                 <div
                   key={t.id}
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0, height: item.size, transform: `translateY(${item.start}px)` }}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: item.size,
+                    transform: `translateY(${item.start}px)`,
+                  }}
                   className="virtual-row py-[3px]"
                 >
                   <motion.div
@@ -250,6 +300,7 @@ export function ThreadList() {
                       account={accountById.get(t.accountId)}
                       selected={t.id === ui.selectedThreadId}
                       showAccount={accounts.length > 1 && ui.view.kind !== 'folder'}
+                      density={ui.density}
                       onSelect={() => ui.select(t.id)}
                     />
                   </motion.div>
