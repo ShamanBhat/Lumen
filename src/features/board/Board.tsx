@@ -1,4 +1,5 @@
 import {
+  defaultDropAnimationSideEffects,
   DndContext,
   DragOverlay,
   PointerSensor,
@@ -8,6 +9,7 @@ import {
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
+  type DropAnimation,
 } from '@dnd-kit/core';
 import { Columns3, Paperclip, Rows3, Search, Sparkles, SquarePen, Star, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -21,9 +23,28 @@ import type { Account, Thread } from '@/lib/types';
 import { cn, displayName, formatListDate } from '@/lib/utils';
 import { useUI } from '@/store/ui';
 import { autoSort, LANES, moveToLane } from '@/sync/lanes';
-import { useBoard } from './useBoard';
+import { useBoard, type BoardData } from './useBoard';
 
 const FLASH_MS = 1200;
+const DROP_MS = 240;
+const DROP_EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+
+const hideActiveCard = defaultDropAnimationSideEffects({ styles: { active: { opacity: '0' } } });
+
+const dropAnimation: DropAnimation = {
+  duration: DROP_MS,
+  easing: DROP_EASE,
+  sideEffects: (params) => {
+    // Straighten the tilted overlay while it lands instead of snapping flat when it unmounts.
+    const tilt = params.dragOverlay.node.firstElementChild as HTMLElement | null;
+    if (tilt) {
+      tilt.style.transition = `rotate ${DROP_MS}ms ${DROP_EASE}, box-shadow ${DROP_MS}ms ${DROP_EASE}`;
+      tilt.style.rotate = '0deg';
+      tilt.style.boxShadow = 'none';
+    }
+    return hideActiveCard(params);
+  },
+};
 
 function primarySender(t: Thread, me?: string) {
   return [...t.participants].reverse().find((p) => p.email.toLowerCase() !== me) ?? t.participants[0] ?? { email: '?' };
@@ -65,6 +86,7 @@ function Card({
   faded,
   flashAt,
   color,
+  dropped,
   onOpen,
 }: {
   thread: Thread;
@@ -74,21 +96,23 @@ function Card({
   faded: boolean;
   flashAt?: number;
   color: string;
+  dropped: boolean;
   onOpen: () => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: thread.id, data: { thread } });
   const reduceMotion = useReducedMotion();
   return (
     <motion.div
-      layout="position"
-      layoutId={thread.id}
+      // The drag overlay already flew the dropped card into place; a layout spring would move it a second time.
+      layout={dropped ? false : 'position'}
+      layoutId={dropped ? undefined : thread.id}
       transition={{ type: 'spring', stiffness: 500, damping: 40 }}
       ref={setNodeRef}
       {...attributes}
       {...listeners}
       onClick={onOpen}
       className={cn(
-        'group relative cursor-grab select-none rounded-xl border bg-elevated p-3 shadow-xs outline-none transition-[box-shadow,transform,opacity] active:cursor-grabbing',
+        'group relative cursor-grab select-none rounded-xl border bg-elevated p-3 shadow-xs outline-none transition-[box-shadow,transform] active:cursor-grabbing',
         'hover:-translate-y-px hover:shadow-md focus-visible:ring-2 focus-visible:ring-accent/50',
         selected ? 'border-accent/60 ring-2 ring-accent/25' : 'border-border',
         isDragging && 'opacity-30',
@@ -107,7 +131,7 @@ function Card({
           }}
           initial={{ opacity: 1, scale: reduceMotion ? 1 : 0.98 }}
           animate={{ opacity: 0, scale: reduceMotion ? 1 : 1.03 }}
-          transition={{ duration: 0.9, ease: 'easeOut', delay: 0.12 }}
+          transition={{ duration: 0.9, ease: 'easeOut', delay: dropped ? DROP_MS / 1000 : 0.12 }}
         />
       )}
     </motion.div>
@@ -179,7 +203,34 @@ function Column({
 }
 
 export function Board() {
-  const board = useBoard();
+  const liveBoard = useBoard();
+  const [pending, setPending] = useState<ReadonlyMap<string, Lane>>(new Map());
+  const [justDropped, setJustDropped] = useState<string | null>(null);
+
+  // Optimistic lanes so the drop animation can target the card's final slot before the live query catches up.
+  const board = useMemo(() => {
+    if (!liveBoard || !pending.size) return liveBoard;
+    const next = Object.fromEntries(
+      LANES.map((l) => [l.id, liveBoard[l.id].filter((t) => !pending.has(t.id))]),
+    ) as BoardData;
+    for (const [id, lane] of pending) {
+      const thread = LANES.flatMap((l) => liveBoard[l.id]).find((t) => t.id === id);
+      if (thread) next[lane] = [...next[lane], thread].sort((a, b) => b.date - a.date);
+    }
+    return next;
+  }, [liveBoard, pending]);
+
+  useEffect(() => {
+    if (!liveBoard || !pending.size) return;
+    const settled = [...pending].filter(([id, lane]) => liveBoard[lane].some((t) => t.id === id));
+    if (settled.length) {
+      setPending((p) => {
+        const next = new Map(p);
+        settled.forEach(([id]) => next.delete(id));
+        return next;
+      });
+    }
+  }, [liveBoard]);
   const accounts = useAccounts() ?? [];
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const ui = useUI(
@@ -227,7 +278,22 @@ export function Board() {
     setDragging(null);
     const thread = e.active.data.current?.thread as Thread | undefined;
     const lane = e.over?.id as Lane | undefined;
-    if (thread && lane) void moveToLane(thread, lane);
+    if (!thread || !lane) return;
+    const from = LANES.find((l) => board?.[l.id].some((t) => t.id === thread.id))?.id;
+    if (from && from !== lane) {
+      setPending((p) => new Map(p).set(thread.id, lane));
+      setJustDropped(thread.id);
+      setTimeout(() => setJustDropped((id) => (id === thread.id ? null : id)), DROP_MS + 200);
+      setTimeout(() => {
+        setPending((p) => {
+          if (!p.has(thread.id)) return p;
+          const next = new Map(p);
+          next.delete(thread.id);
+          return next;
+        });
+      }, 2000);
+    }
+    void moveToLane(thread, lane);
   };
 
   const runAutoSort = async () => {
@@ -312,6 +378,7 @@ export function Board() {
                       faded={lane.id === 'done'}
                       flashAt={recentFlash(t.id)}
                       color={lane.color}
+                      dropped={t.id === justDropped}
                       onOpen={() => ui.select(t.id)}
                     />
                   ))}
@@ -322,7 +389,7 @@ export function Board() {
         </div>
         {/* Portal: the .glass ancestor's backdrop-filter becomes the containing block for position:fixed and offsets the overlay. */}
         {createPortal(
-          <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }}>
+          <DragOverlay dropAnimation={dropAnimation}>
             {dragging && (
               <div className="w-[284px] rotate-[2.5deg] cursor-grabbing rounded-xl border border-accent/40 bg-elevated p-3 shadow-xl ring-1 ring-black/5 will-change-transform">
                 <CardBody
