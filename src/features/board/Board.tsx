@@ -127,11 +127,11 @@ function Card({
           aria-hidden
           className="pointer-events-none absolute -inset-px rounded-xl"
           style={{
-            boxShadow: `0 0 0 2px ${color}, 0 10px 30px -8px ${color}`,
+            boxShadow: `0 0 0 2px ${color}, 0 8px 20px -10px ${color}`,
             backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)`,
           }}
           initial={{ opacity: 1, scale: reduceMotion ? 1 : 0.98 }}
-          animate={{ opacity: 0, scale: reduceMotion ? 1 : 1.03 }}
+          animate={{ opacity: 0, scale: reduceMotion ? 1 : 1.01 }}
           transition={fade(0.9, dropped ? DROP_MS / 1000 : 0.12)}
         />
       )}
@@ -185,8 +185,9 @@ function Column({
         </motion.span>
         {unread > 0 && <span className="text-[11px] text-accent">{unread} new</span>}
       </div>
-      <div className="px-3.5 pb-2 text-[11.5px] text-subtle">{lane.hint}</div>
-      <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-3">
+      <div className="px-3.5 text-[11.5px] text-subtle">{lane.hint}</div>
+      {/* Top padding lives inside the scroller so the first card's flash glow isn't clipped. */}
+      <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-3 pt-2">
         {children}
         {threads.length === 0 && (
           <div
