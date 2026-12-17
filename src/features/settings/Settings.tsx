@@ -434,9 +434,10 @@ function AiTab() {
 const SHORTCUTS: [string, string][] = [
   [`${modKey}K`, 'Command menu'],
   ['C', 'Compose'],
-  ['J / K', 'Next / previous conversation'],
+  ['K / J', 'Next / previous conversation'],
+  ['→ / ←', 'Next / previous card in Focus'],
   ['E', 'Archive'],
-  ['#', 'Delete'],
+  ['Delete / #', 'Delete'],
   ['S', 'Star / unstar'],
   ['U', 'Mark read / unread'],
   ['R', 'Reply'],

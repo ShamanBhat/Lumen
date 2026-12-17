@@ -105,7 +105,7 @@ function EmptyReader() {
     <div className="flex h-full flex-col items-center justify-center gap-4 text-subtle">
       <Inbox className="h-10 w-10 opacity-30" strokeWidth={1.3} />
       <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 text-xs">
-        <span className="flex gap-1"><Kbd>J</Kbd><Kbd>K</Kbd></span> Navigate
+        <span className="flex gap-1"><Kbd>K</Kbd><Kbd>J</Kbd></span> Navigate
         <Kbd>E</Kbd> Archive
         <Kbd>R</Kbd> Reply
         <Kbd>C</Kbd> Compose

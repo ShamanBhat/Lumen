@@ -1,7 +1,28 @@
-import { Archive, CheckCircle2, Clock, Columns3, CornerUpLeft, Inbox, MessageSquareReply, SkipForward } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react';
+import {
+  Archive,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Columns3,
+  CornerUpLeft,
+  Inbox,
+  MessageSquareReply,
+  SkipForward,
+} from 'lucide-react';
+import {
+  animate,
+  AnimatePresence,
+  motion,
+  useDragControls,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type PanInfo,
+  type Variants,
+} from 'motion/react';
 import { SPRING } from '@/lib/motion';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { Kbd } from '@/components/ui';
 import { useBoard } from '@/features/board/useBoard';
 import { openReply } from '@/features/composer/replies';
@@ -34,6 +55,67 @@ const fadeVariants: Variants = { enter: { opacity: 0 }, center: { opacity: 1 }, 
 
 const cardTransition = { ...SPRING.sheet, zIndex: { duration: 0 } };
 const stackLayer = 'absolute rounded-2xl border border-[var(--glass-border)] bg-[var(--column)]';
+const navButton =
+  'grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--glass-border)] bg-elevated text-muted shadow-xs backdrop-blur transition-all hover:text-fg hover:shadow-md active:scale-95 disabled:pointer-events-none disabled:opacity-30';
+
+const SWIPE_PX = 100;
+const SWIPE_VELOCITY = 600;
+const WHEEL_PX = 80;
+
+function DeckCard({
+  id,
+  dir,
+  reduceMotion,
+  onSwipe,
+}: {
+  id: string;
+  dir: Dir;
+  reduceMotion: boolean;
+  onSwipe: (delta: 1 | -1) => boolean;
+}) {
+  const controls = useDragControls();
+  const x = useMotionValue(0);
+  const rotate = useTransform(x, [-300, 0, 300], reduceMotion ? [0, 0, 0] : [-6, 0, 6]);
+
+  const onPointerDown = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button, a, input, textarea, [contenteditable]')) return;
+    // Mouse drags inside message text select text instead of swiping.
+    if (e.pointerType === 'mouse' && target.closest('article')) return;
+    controls.start(e);
+  };
+
+  const onDragEnd = (_: unknown, { offset, velocity }: PanInfo) => {
+    const delta = offset.x < -SWIPE_PX || velocity.x < -SWIPE_VELOCITY ? 1 : offset.x > SWIPE_PX || velocity.x > SWIPE_VELOCITY ? -1 : 0;
+    if (!delta || !onSwipe(delta)) animate(x, 0, SPRING.snappy);
+  };
+
+  return (
+    <motion.div
+      custom={dir}
+      variants={reduceMotion ? fadeVariants : deckVariants}
+      initial="enter"
+      animate="center"
+      exit="exit"
+      transition={cardTransition}
+      className="absolute inset-x-0 bottom-3 top-0"
+    >
+      <motion.div
+        drag="x"
+        dragControls={controls}
+        dragListener={false}
+        dragMomentum={false}
+        onPointerDown={onPointerDown}
+        onDragEnd={onDragEnd}
+        style={{ x, rotate, touchAction: 'pan-y' }}
+        className="h-full overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-[var(--sheet)] shadow-[0_30px_80px_-24px_rgba(30,10,80,0.45)] backdrop-blur-2xl"
+      >
+        <Reader threadId={id} />
+      </motion.div>
+    </motion.div>
+  );
+}
 
 export function Focus() {
   const board = useBoard();
@@ -41,7 +123,7 @@ export function Focus() {
   const select = useUI((s) => s.select);
   const setVisibleIds = useUI((s) => s.setVisibleIds);
   const setLayout = useUI((s) => s.setLayout);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReducedMotion() ?? false;
   // Unread state at first sight keeps the order stable after opening marks a thread read.
   const wasUnread = useRef(new Map<string, boolean>());
   const lastIndex = useRef(0);
@@ -99,6 +181,46 @@ export function Focus() {
     pendingDir.current = 'next';
     select(queue[(index + 1) % queue.length].id);
   };
+  const step = (delta: 1 | -1) => {
+    const target = index >= 0 ? queue[index + delta] : undefined;
+    if (!target) return false;
+    pendingDir.current = delta > 0 ? 'next' : 'prev';
+    select(target.id);
+    return true;
+  };
+  const stepRef = useRef(step);
+  stepRef.current = step;
+
+  const deckRef = useRef<HTMLDivElement>(null);
+  const hasCurrent = !!current;
+  useEffect(() => {
+    const el = deckRef.current;
+    if (!el) return;
+    let acc = 0;
+    let locked = false;
+    let idle = 0;
+    // One card per trackpad gesture; the gesture ends after a short pause in wheel events.
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      clearTimeout(idle);
+      idle = window.setTimeout(() => {
+        acc = 0;
+        locked = false;
+      }, 200);
+      if (locked) return;
+      acc += e.deltaX;
+      if (Math.abs(acc) >= WHEEL_PX) {
+        locked = true;
+        stepRef.current(acc > 0 ? 1 : -1);
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      clearTimeout(idle);
+    };
+  }, [hasCurrent]);
 
   const total = queue.length + handled;
   const progress = total ? handled / total : 1;
@@ -109,7 +231,7 @@ export function Focus() {
     { label: 'To reply', kbd: '2', icon: MessageSquareReply, run: () => toLane('reply'), tone: 'text-rose-500' },
     { label: 'Waiting', kbd: '3', icon: Clock, run: () => toLane('waiting'), tone: 'text-amber-500' },
     { label: 'Later', kbd: '4', icon: Inbox, run: () => toLane('later'), tone: 'text-violet-500' },
-    { label: 'Skip', kbd: 'J', icon: SkipForward, run: skip },
+    { label: 'Skip', kbd: 'K', icon: SkipForward, run: skip },
   ];
 
   return (
@@ -153,39 +275,42 @@ export function Focus() {
             </button>
           </motion.div>
         ) : (
-          <div className="relative mx-auto h-full max-w-4xl">
-            {queue.length > 2 && (
-              <motion.div
-                key={`back-${current.id}`}
-                initial={reduceMotion ? false : { y: dir === 'prev' ? -6 : 6 }}
-                animate={{ y: 0 }}
-                transition={SPRING.sheet}
-                className={cn(stackLayer, 'inset-x-10 bottom-0 top-6')}
-              />
-            )}
-            {queue.length > 1 && (
-              <motion.div
-                key={`mid-${current.id}`}
-                initial={reduceMotion ? false : { y: dir === 'prev' ? -4 : 4 }}
-                animate={{ y: 0 }}
-                transition={SPRING.sheet}
-                className={cn(stackLayer, 'inset-x-5 bottom-0 top-3')}
-              />
-            )}
-            <AnimatePresence initial={false} custom={dir} mode="popLayout">
-              <motion.div
-                key={current.id}
-                custom={dir}
-                variants={reduceMotion ? fadeVariants : deckVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={cardTransition}
-                className="absolute inset-x-0 bottom-3 top-0 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-[var(--sheet)] shadow-[0_30px_80px_-24px_rgba(30,10,80,0.45)] backdrop-blur-2xl"
-              >
-                <Reader threadId={current.id} />
-              </motion.div>
-            </AnimatePresence>
+          <div className="mx-auto flex h-full max-w-[62.5rem] items-center gap-4">
+            <button className={navButton} onClick={() => step(-1)} disabled={index <= 0} title="Previous (J / ←)" aria-label="Previous">
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <div ref={deckRef} className="relative h-full flex-1">
+              {queue.length > 2 && (
+                <motion.div
+                  key={`back-${current.id}`}
+                  initial={reduceMotion ? false : { y: dir === 'prev' ? -6 : 6 }}
+                  animate={{ y: 0 }}
+                  transition={SPRING.sheet}
+                  className={cn(stackLayer, 'inset-x-10 bottom-0 top-6')}
+                />
+              )}
+              {queue.length > 1 && (
+                <motion.div
+                  key={`mid-${current.id}`}
+                  initial={reduceMotion ? false : { y: dir === 'prev' ? -4 : 4 }}
+                  animate={{ y: 0 }}
+                  transition={SPRING.sheet}
+                  className={cn(stackLayer, 'inset-x-5 bottom-0 top-3')}
+                />
+              )}
+              <AnimatePresence initial={false} custom={dir}>
+                <DeckCard key={current.id} id={current.id} dir={dir} reduceMotion={reduceMotion} onSwipe={step} />
+              </AnimatePresence>
+            </div>
+            <button
+              className={navButton}
+              onClick={() => step(1)}
+              disabled={index < 0 || index >= queue.length - 1}
+              title="Next (K / →)"
+              aria-label="Next"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
           </div>
         )}
       </div>

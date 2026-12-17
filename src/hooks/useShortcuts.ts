@@ -76,13 +76,17 @@ export function useGlobalShortcuts() {
         e.preventDefault();
         ui().openSettings();
       },
-      j: guard(() => move(1)),
-      k: guard(() => move(-1)),
+      k: guard(() => move(1)),
+      j: guard(() => move(-1)),
       ArrowDown: guard(() => move(1)),
       ArrowUp: guard(() => move(-1)),
+      ArrowRight: (e) => ui().layout === 'focus' && guard(() => move(1))(e),
+      ArrowLeft: (e) => ui().layout === 'focus' && guard(() => move(-1))(e),
       e: guard(act('archive')),
       'Shift+#': guard(act('trash')),
       Delete: guard(act('trash')),
+      // The Mac "delete" key reports Backspace.
+      Backspace: guard(act('trash')),
       s: guard(act((t) => (t.starred ? 'unstar' : 'star'))),
       u: guard(act((t) => (t.unread ? 'markRead' : 'markUnread'))),
       r: guard(reply('reply')),
