@@ -1,5 +1,6 @@
 import { Archive, CheckCircle2, Clock, Columns3, CornerUpLeft, Inbox, MessageSquareReply, SkipForward } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { SPRING } from '@/lib/motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Kbd } from '@/components/ui';
 import { useBoard } from '@/features/board/useBoard';
@@ -102,7 +103,7 @@ export function Focus() {
             <motion.div
               className="h-full rounded-full bg-accent"
               animate={{ width: `${Math.round(progress * 100)}%` }}
-              transition={{ type: 'spring', stiffness: 200, damping: 30 }}
+              transition={SPRING.gentle}
             />
           </div>
           <span className="text-[12px] tabular-nums text-subtle">
@@ -144,7 +145,7 @@ export function Focus() {
                 initial="enter"
                 animate="center"
                 exit="exit"
-                transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+                transition={SPRING.sheet}
                 className="absolute inset-x-0 bottom-3 top-0 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-[var(--sheet)] shadow-[0_30px_80px_-24px_rgba(30,10,80,0.45)] backdrop-blur-2xl"
               >
                 <Reader />

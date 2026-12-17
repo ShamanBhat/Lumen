@@ -17,6 +17,9 @@
   --color-hover: var(--hover);
   --color-selected: var(--selected);
   --color-danger: var(--danger);
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --default-transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  --default-transition-duration: 200ms;
 }
 
 /*
@@ -282,6 +285,34 @@ textarea,
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
+}
+
+/* G2 (curvature-continuous) corners where supported; elsewhere plain rounding. */
+@supports (corner-shape: squircle) {
+  :root {
+    /* A squircle reads tighter than a circular arc of the same radius. */
+    --radius-xs: 0.1875rem;
+    --radius-sm: 0.3125rem;
+    --radius-md: 0.5rem;
+    --radius-lg: 0.6875rem;
+    --radius-xl: 1rem;
+    --radius-2xl: 1.3125rem;
+    --radius-3xl: 2rem;
+  }
+  *,
+  ::before,
+  ::after {
+    corner-shape: squircle;
+  }
+  .rounded-full {
+    corner-shape: round;
+  }
+  :root .prose-editor pre {
+    border-radius: 11px;
+  }
+  :root .prose-editor code {
+    border-radius: 5px;
+  }
 }
 
 /* Composer (TipTap) */

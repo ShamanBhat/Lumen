@@ -4,6 +4,7 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { ChevronDown, Maximize2, Minus, Paperclip, Send, Trash2, WandSparkles, X } from 'lucide-react';
 import { motion } from 'motion/react';
+import { SPRING } from '@/lib/motion';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { improveWriting } from '@/ai/anthropic';
 import { Button, IconButton, Kbd, Spinner, modKey } from '@/components/ui';
@@ -209,7 +210,7 @@ function ComposerWindow({ initial }: { initial: ComposerState }) {
       initial={{ opacity: 0, y: 24, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 24, scale: 0.98 }}
-      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+      transition={SPRING.sheet}
       onKeyDown={onKeyDown}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {

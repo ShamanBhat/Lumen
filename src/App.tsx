@@ -1,4 +1,4 @@
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, MotionConfig } from 'motion/react';
 import { useEffect, type ReactNode } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { getApiKey } from '@/ai/anthropic';
@@ -17,6 +17,7 @@ import { Sidebar } from '@/features/sidebar/Sidebar';
 import { ThreadList } from '@/features/thread-list/ThreadList';
 import { useAccounts, useApplyTheme } from '@/hooks/data';
 import { useGlobalShortcuts } from '@/hooks/useShortcuts';
+import { SPRING } from '@/lib/motion';
 import { useUI } from '@/store/ui';
 import { startBackgroundSync } from '@/sync/engine';
 
@@ -49,7 +50,7 @@ export default function App() {
   if (accounts === undefined) return null;
 
   return (
-    <>
+    <MotionConfig transition={SPRING.snappy}>
       {accounts.length === 0 ? (
         <Onboarding />
       ) : layout !== 'classic' ? (
@@ -91,6 +92,6 @@ export default function App() {
       <Composer />
       <Settings />
       <Toaster />
-    </>
+    </MotionConfig>
   );
 }

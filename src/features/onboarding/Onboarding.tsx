@@ -1,5 +1,6 @@
 import { ArrowRight, Lock, Sparkles, Zap } from 'lucide-react';
 import { motion } from 'motion/react';
+import { fade } from '@/lib/motion';
 import { useState } from 'react';
 import { addDemoAccount } from '@/auth/accounts';
 import { Logo, Spinner } from '@/components/ui';
@@ -42,7 +43,7 @@ export function Onboarding() {
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
+        transition={fade(0.5)}
         className="glass relative w-[460px] space-y-8 rounded-3xl p-10"
       >
         <div className="space-y-4">

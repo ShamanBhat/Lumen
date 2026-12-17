@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { fade } from '@/lib/motion';
 import { useEffect, useState } from 'react';
 import { Avatar, IconButton, Kbd, Spinner } from '@/components/ui';
 import { db } from '@/db';
@@ -192,7 +193,7 @@ export function Reader() {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            transition={fade(0.2)}
             className="mx-auto max-w-3xl space-y-4 px-8 py-8"
           >
             <div>
