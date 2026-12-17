@@ -15,7 +15,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - `useApplyTheme()` sets `data-mode`, `data-palette` and `data-accent` plus the `.dark` class (needed by Tailwind `dark:`) on `<html>`. A custom hex accent is applied as inline `--accent`/`--accent-fg` (`readableOn()`). The store keys are `theme` (light/dark/system mode), `palette`, `accent` (null = theme default, a preset id, or `#rrggbb`).
 - Theme lists live in `src/lib/themes.ts`. Settings previews render real tokens by putting `data-palette` and `data-mode` on the preview element. To add a theme: add it to `PALETTES` plus two CSS blocks (light and dark), and also give it a `--chrome` value for each mode.
 - Browser chrome tint: each palette/mode has a solid `--chrome` color, used as the `html` background-color (Safari 26+ samples this), and `useApplyTheme()` mirrors it into a single `<meta name="theme-color">` (older Safari, Chrome Android, PWAs). `index.html` ships media-scoped Aurora fallbacks for the first paint.
-- State: zustand v5 (`src/store/ui.ts`); persisted keys: `theme`, `aiModel`, `layout`
+- State: zustand v5 (`src/store/ui.ts`); persisted (`lumen-ui` in localStorage) keys: `theme`, `palette`, `accent`, `aiModel`, `layout`, `homeLayout`
 - Local cache: Dexie / IndexedDB (`src/db/index.ts`), read in React via `useLiveQuery`
 - UI libs: Radix Dialog, cmdk (command palette), tinykeys (shortcuts), @tanstack/react-virtual, react-resizable-panels, motion (`motion/react`), lucide-react, @dnd-kit/core (board drag & drop)
 - Composer: TipTap **v2** (pinned; v3 has breaking API changes) with a custom `/` slash-menu extension
@@ -27,8 +27,18 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - `npm run dev`: Vite dev server on http://localhost:1420
 - `npm run build`: runs `tsc --noEmit`, then `vite build`
 - `npm test`: vitest
+- `npm run typecheck`: TypeScript only
+- `npm run lint` / `npm run lint:fix`: ESLint 9 flat config (`eslint.config.js`). `react-hooks/exhaustive-deps` is a warning on purpose; many effects intentionally depend on a subset of values, so don't blindly add deps.
+- `npm run format` / `npm run format:check`: Prettier (`.prettierrc.json`: single quotes, semicolons, `printWidth` 130, trailing commas)
 - `npm run tauri dev` / `npm run tauri build`: desktop app (needs Rust and the MSVC build tools)
 - Desktop icons: `npx tauri icon app-icon.svg` (if SVG is rejected, use a 1024px PNG)
+- CI (`.github/workflows/ci.yml`, on push/PR to `main`): `npm ci`, typecheck, lint, format:check, test, build. There is no Tauri build in CI.
+
+## Repository layout and docs
+- Root: `README.md` (overview, quick start, scripts, limitations), `CONTRIBUTING.md` (checks, conventions, common tasks), `LICENSE` (MIT), `.env.example`, `.editorconfig`, `.gitattributes` (LF), `eslint.config.js`, `.prettierrc.json`.
+- `docs/`: `ARCHITECTURE.md` (modules, Dexie schema, data flow, theming/motion), `OAUTH_SETUP.md` (Google Cloud + Microsoft Entra registration, env vars), `SECURITY.md` (email sandbox, MIME, tokens, AI, CSP, reporting), `SHORTCUTS.md` (keyboard reference).
+- When behavior changes, update the matching doc in the same change: shortcuts → `docs/SHORTCUTS.md` (and the Settings shortcuts tab), security-relevant code → `docs/SECURITY.md`, OAuth scopes/redirects/env vars → `docs/OAUTH_SETUP.md` + `.env.example`, modules/schema → `docs/ARCHITECTURE.md`, user-facing features/limitations → `README.md`.
+- Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `style:`, `test:`, `chore:`).
 
 ## Local environment notes (this machine)
 - No system-wide Node or Rust. A portable Node 22 lives at `%LOCALAPPDATA%\node-portable\node-v22.12.0-win-x64`. Prepend it to PATH in every new shell:
@@ -46,7 +56,8 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
   - `transform.ts`: pure optimistic thread transforms.
   - `actions.ts`: user-level actions with undo toasts.
   - `lanes.ts`: board lanes and auto-sort.
-- `src/features/`: `sidebar`, `thread-list`, `reader`, `composer`, `command-palette`, `settings`, `onboarding`, `board`.
+- `src/features/`: `sidebar`, `thread-list`, `reader`, `composer`, `command-palette`, `settings`, `onboarding`, `board`, `focus`, `chat`, `brief`.
+- `src/db/index.ts` tables: `accounts`, `folders` (`accountId`, `role`), `threads` (`accountId`, `date`, `*folderKeys`), `messages` (`threadId`, `accountId`), `outbox` (`++id`), `meta`, `lanes` (`threadId`; added in schema v2). Schema changes need a new `this.version(n)`.
 - IDs: folders and threads use `` `${accountId}:${remoteId}` `` (`fkey()`). `Thread.folderKeys` holds Folder ids and is a Dexie multiEntry index.
 - Gmail threads are "complete" (labels come from all messages). Graph threads are partial per folder and get merged in `upsertThreads` (`completeThreads` flag).
 - Graph requests always send `Prefer: IdType="ImmutableId"` so message ids survive moves.
@@ -66,7 +77,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - Sign-in buttons are disabled ("Not configured") until the relevant client ID is set. Google cannot show a sign-in prompt without a registered client ID.
 
 ## Security rules (keep these)
-- Untrusted email HTML: render it only through `sanitizeEmail()` (DOMPurify) inside the sandboxed iframe in `MessageBody.tsx`. The sandbox is `allow-same-origin allow-popups` with **no** `allow-scripts`, plus a srcdoc CSP that blocks remote loads unless the user clicks "Load images".
+- Untrusted email HTML: render it only through `sanitizeEmail()` (DOMPurify) inside the sandboxed iframe in `MessageBody.tsx`. The sandbox is `allow-same-origin allow-popups allow-popups-to-escape-sandbox` with **no** `allow-scripts`, plus a srcdoc CSP that blocks remote loads unless the user clicks "Load images".
 - The iframe needs a matching `color-scheme`, or it paints opaque white in dark mode. Only HTML that sets its own colors (`STYLED_RE`: color/background in `style`, `bgcolor`, `<font color>`, `<style>`) gets the white card in dark mode; unstyled HTML (e.g. our own sent mail) follows the theme.
 - Body reveal (`MessageBody`): plain text streams in word by word (`.w` spans built from individually escaped and linkified tokens); HTML gets a CSS mask sweep. It is CSS-only (no iframe scripts), plays once per mount (`played` ref), and `srcDoc` is keyed on content, not the `message` object, so live-query re-emits don't reload it. `MessageCard` expands with `GrowBody` (animates real height).
 - Links in emails open externally via `platform.openExternal`, only for `http(s):` and `mailto:`.
