@@ -12,6 +12,7 @@ import {
 import { Columns3, Paperclip, Rows3, Search, Sparkles, SquarePen, Star, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar, Button } from '@/components/ui';
 import type { Lane } from '@/db';
@@ -319,17 +320,21 @@ export function Board() {
             );
           })}
         </div>
-        <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }}>
-          {dragging && (
-            <div className="w-[284px] rotate-[2.5deg] cursor-grabbing rounded-xl border border-accent/40 bg-elevated p-3 shadow-2xl ring-1 ring-black/5">
-              <CardBody
-                thread={dragging}
-                account={accountById.get(dragging.accountId)}
-                showAccount={accounts.length > 1}
-              />
-            </div>
-          )}
-        </DragOverlay>
+        {/* Portal: the .glass ancestor's backdrop-filter becomes the containing block for position:fixed and offsets the overlay. */}
+        {createPortal(
+          <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }}>
+            {dragging && (
+              <div className="w-[284px] rotate-[2.5deg] cursor-grabbing rounded-xl border border-accent/40 bg-elevated p-3 shadow-xl ring-1 ring-black/5 will-change-transform">
+                <CardBody
+                  thread={dragging}
+                  account={accountById.get(dragging.accountId)}
+                  showAccount={accounts.length > 1}
+                />
+              </div>
+            )}
+          </DragOverlay>,
+          document.body,
+        )}
       </DndContext>
     </section>
   );

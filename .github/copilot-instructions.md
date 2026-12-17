@@ -70,6 +70,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 
 ## Coding conventions
 - zustand v5 with `useShallow`: **never create new functions or objects inside a selector** (it causes an infinite render loop). Select raw values and derive them outside.
+- Anything `position: fixed` that must follow the viewport (drag overlays, popovers) must be portaled to `document.body`. The `.glass` panes use `backdrop-filter`, which turns them into the containing block for fixed descendants and offsets them.
 - Import `ReactNode` and similar types explicitly; don't use the `React.` namespace.
 - Comments: only state what the code can't show on its own, in one short line.
 - Prefer editing existing modules over adding abstractions. Keep provider-specific logic inside `src/providers/*`.
