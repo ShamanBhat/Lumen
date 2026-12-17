@@ -102,7 +102,12 @@ export function Burst({
               i % 2 ? cn(dots.small, colors.small) : cn(dots.big, colors.big),
             )}
             initial={{ x: x * r * 0.4, y: y * r * 0.4, scale: 0.4, opacity: 0 }}
-            animate={{ x: [x * r * 0.4, x * r * 0.85, x * r], y: [y * r * 0.4, y * r * 0.85, y * r], scale: [0.4, 1.2, 0], opacity: [0, 1, 0] }}
+            animate={{
+              x: [x * r * 0.4, x * r * 0.85, x * r],
+              y: [y * r * 0.4, y * r * 0.85, y * r],
+              scale: [0.4, 1.2, 0],
+              opacity: [0, 1, 0],
+            }}
             transition={{ ...MOTION.gentle, times: [0, 0.35, 1] }}
           />
         );
@@ -185,19 +190,70 @@ export function Spinner({ className }: { className?: string }) {
   return <LoaderCircle className={cn('h-4 w-4 animate-spin', className)} />;
 }
 
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, open = false }: { className?: string; open?: boolean }) {
   return (
-    <svg viewBox="0 0 32 32" className={cn('h-6 w-6', className)} aria-hidden>
-      <defs>
-        <linearGradient id="lumen-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#7c5cff" />
-          <stop offset="0.55" stopColor="#2383e2" />
-          <stop offset="1" stopColor="#2fd0c4" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="8" fill="url(#lumen-g)" />
-      <path d="M8 11.5 16 17l8-5.5" stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="7" y="9" width="18" height="14" rx="3" stroke="#fff" strokeWidth="2.2" fill="none" />
+    <svg
+      viewBox="0 0 32 32"
+      className={cn('h-6 w-6 text-accent', className)}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <motion.rect
+        x="11"
+        y="8.5"
+        width="10"
+        height="6"
+        rx="1"
+        strokeWidth="1.8"
+        initial={false}
+        animate={open ? { opacity: 1, y: 0 } : { opacity: 0, y: 4 }}
+      />
+      {/* Same commands in both states so the flap morphs instead of swapping. */}
+      <motion.path
+        initial={false}
+        animate={{ d: open ? 'M5 11 L16 3 L27 11 L27 25 L5 25 Z' : 'M5 11 L16 11 L27 11 L27 25 L5 25 Z' }}
+      />
+      <path d="M5 11 L16 19 L27 11" />
+    </svg>
+  );
+}
+
+const WORDMARK =
+  'M2 27 C5 25 9 18 10.5 11 C11.5 6 10 3.5 8.5 4 C7 4.5 6.5 8 6.5 13 C6.5 20 7 27.5 10.5 27.5 C13.5 27.5 15 22 15.5 16 C15.5 22 16 28 19.5 28 C23 28 24.5 22 25 16 C25 22 25 27.5 27.5 27.5 C29.5 27.5 30.5 21 31.5 16 L31.5 28 C32 21 34 16 37 16 C40 16 40 21 40 28 C40.5 21 42.5 16 45.5 16 C48.5 16 48.5 21 48.5 25 C48.5 27 49.5 28 51 28 C54 28 59 24 59 19.5 C59 17 57.5 16 56 16 C53.5 16 52.5 19 52.5 22 C52.5 25.5 54.5 28 57.5 28 C60 28 61.5 26.5 62.5 24.5 C63.5 21 63.8 18 64 16 L64 28 C64.5 21 66.5 16 69.5 16 C72.5 16 72.5 21 72.5 25 C72.5 27 73.5 28 75 28 C77 28 78.5 26 79.5 24';
+
+export function Wordmark({ className }: { className?: string }) {
+  const [replays, setReplays] = useState(0);
+  const drawing = useRef(true);
+  return (
+    <svg
+      // Box is centered on the x-height, not the ascender, so it lines up with icons; the "l" overflows the top.
+      viewBox="0 5.5 82 29"
+      className={cn('h-6 w-auto overflow-visible text-fg', className)}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      role="img"
+      aria-label="Lumen"
+      onMouseEnter={() => {
+        if (drawing.current) return;
+        drawing.current = true;
+        setReplays((n) => n + 1);
+      }}
+    >
+      <path
+        key={replays}
+        d={WORDMARK}
+        pathLength={1}
+        className="wordmark-draw"
+        style={replays ? { animationDelay: '0s' } : undefined}
+        onAnimationEnd={() => (drawing.current = false)}
+      />
     </svg>
   );
 }

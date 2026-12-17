@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { fade } from '@/lib/motion';
 import { useState } from 'react';
 import { addDemoAccount } from '@/auth/accounts';
-import { Logo, Spinner } from '@/components/ui';
+import { Logo, Spinner, Wordmark } from '@/components/ui';
 import { ProviderButtons } from '@/features/settings/Settings';
 import { errorMessage } from '@/lib/utils';
 import { toast } from '@/store/ui';
@@ -33,7 +33,11 @@ function DemoButton() {
 
 const FEATURES = [
   { icon: Zap, title: 'Keyboard-first', text: 'Triage your inbox without touching the mouse.' },
-  { icon: Lock, title: 'Private by design', text: 'No servers in between. Your mail goes straight from Google or Microsoft to you.' },
+  {
+    icon: Lock,
+    title: 'Private by design',
+    text: 'No servers in between. Your mail goes straight from Google or Microsoft to you.',
+  },
   { icon: Sparkles, title: 'AI that helps', text: 'Summaries and smart replies, using your own Anthropic key.' },
 ];
 
@@ -47,10 +51,11 @@ export function Onboarding() {
         className="glass relative w-[460px] space-y-8 rounded-3xl p-10"
       >
         <div className="space-y-4">
-          <Logo className="h-12 w-12" />
-          <h1 className="text-[34px] font-bold leading-tight tracking-tight">
-            Email, but calm.
-          </h1>
+          <div className="flex items-center gap-3">
+            <Logo className="h-12 w-12" />
+            <Wordmark className="h-11" />
+          </div>
+          <h1 className="text-[34px] font-bold leading-tight tracking-tight">Email, but calm.</h1>
           <p className="text-[15px] text-muted">Connect an account to get started. You can add more later.</p>
         </div>
         <ProviderButtons />

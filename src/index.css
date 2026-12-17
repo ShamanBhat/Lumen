@@ -343,6 +343,15 @@ textarea,
   [data-dusting] .virtual-row {
     transition-delay: 650ms;
   }
+  .wordmark-draw {
+    stroke-dasharray: 1 2;
+    animation: lumen-draw 1.4s var(--motion-ease) 0.2s both;
+  }
+}
+
+@keyframes lumen-draw {
+  from { stroke-dashoffset: 1; opacity: 0; }
+  4% { opacity: 1; }
 }
 
 @keyframes lumen-fade-in {

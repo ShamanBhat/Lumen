@@ -77,7 +77,7 @@ Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multip
 
 - `engine.ts`: folder sync with reconciliation and pagination (`syncFolder`, `syncAccount`, `loadMore`), thread bodies on demand (`loadThread`), server search (`remoteSearch`), and background polling (`startBackgroundSync`: every 60 s and on window focus/online). Graph partial threads are merged in `upsertThreads`.
 - `transform.ts`: pure optimistic thread transforms (archive, trash, star, read, move to inbox). Unit-tested.
-- `outbox.ts`: `applyThreadAction` writes the optimistic result and an outbox op in one transaction; `flushOutbox` replays ops in order, stops on transient errors (retried next tick) and gives up after 3 attempts with a toast.
+- `outbox.ts`: `applyThreadAction` writes the optimistic result and an outbox op in one transaction; `flushOutbox` replays ops in order, stops on transient errors (retried next tick) and gives up after 3 attempts with a toast. Actions that change the inbox unread state also adjust the inbox folder's `unread` count optimistically, then re-fetch the server counts once the outbox is empty.
 - `actions.ts`: user-level actions with **Undo** toasts.
 - `lanes.ts`: board lanes, `moveToLane`, `resolveLane` (a new unread message bounces Waiting/Done threads back to the inbox) and `autoSort` (Claude if a key is set, otherwise heuristics; never archives).
 - `triage.ts`: pure `heuristicLabel` / `briefSection` with no runtime imports, so it's unit-testable.

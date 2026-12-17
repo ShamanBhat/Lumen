@@ -22,7 +22,7 @@ import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { reconnectAccount } from '@/auth/accounts';
-import { IconButton, Kbd, Logo, Spinner, modKey } from '@/components/ui';
+import { IconButton, Kbd, Logo, Spinner, Wordmark, modKey } from '@/components/ui';
 import { db } from '@/db';
 import { useAccounts } from '@/hooks/data';
 import type { Account, Folder, FolderRole } from '@/lib/types';
@@ -202,7 +202,17 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
 export function Sidebar() {
   const accounts = useAccounts() ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
-  const { layout, homeLayout, setLayout, view: rawView, setView: rawSetView, syncing, openComposer, openSettings, setPaletteOpen } = useUI(
+  const {
+    layout,
+    homeLayout,
+    setLayout,
+    view: rawView,
+    setView: rawSetView,
+    syncing,
+    openComposer,
+    openSettings,
+    setPaletteOpen,
+  } = useUI(
     useShallow((s) => ({
       layout: s.layout,
       homeLayout: s.homeLayout,
@@ -224,10 +234,12 @@ export function Sidebar() {
 
   return (
     <aside className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-4 pb-3 pt-4">
-        <Logo />
-        <span className="text-[15px] font-semibold tracking-tight">Lumen</span>
-        <IconButton label="New message" shortcut="C" className="ml-auto" onClick={() => openComposer()}>
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-3 pt-4">
+        <div className="col-start-2 flex items-center gap-2">
+          <Logo open={folders.length > 0 && inboxUnread === 0} />
+          <Wordmark className="h-[26px]" />
+        </div>
+        <IconButton label="New message" shortcut="C" className="justify-self-end" onClick={() => openComposer()}>
           <SquarePen />
         </IconButton>
       </div>
