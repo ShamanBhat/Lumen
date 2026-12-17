@@ -46,8 +46,9 @@ export function useThreadList(): Thread[] | undefined {
   }, [view, query, filters, searchResults]);
 }
 
-export function useSelectedThread(): Thread | undefined {
-  const id = useUI((s) => s.selectedThreadId);
+export function useSelectedThread(pinnedId?: string): Thread | undefined {
+  const selectedId = useUI((s) => s.selectedThreadId);
+  const id = pinnedId ?? selectedId;
   return useLiveQuery(() => (id ? db.threads.get(id) : undefined), [id]);
 }
 

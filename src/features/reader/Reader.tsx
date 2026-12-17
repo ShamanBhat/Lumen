@@ -115,8 +115,9 @@ function EmptyReader() {
   );
 }
 
-export function Reader() {
-  const thread = useSelectedThread();
+// `threadId` pins the content, e.g. so an exiting Focus card keeps showing its own thread.
+export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
+  const thread = useSelectedThread(pinnedId);
   const threadId = thread?.id;
   const messages = useLiveQuery(
     () => (threadId ? db.messages.where('threadId').equals(threadId).sortBy('date') : Promise.resolve([] as Message[])),

@@ -1,7 +1,7 @@
 import { Archive, CheckCircle2, Clock, Columns3, CornerUpLeft, Inbox, MessageSquareReply, SkipForward } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react';
 import { SPRING } from '@/lib/motion';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Kbd } from '@/components/ui';
 import { useBoard } from '@/features/board/useBoard';
 import { openReply } from '@/features/composer/replies';
@@ -12,19 +12,28 @@ import { useUI } from '@/store/ui';
 import { runThreadAction } from '@/sync/actions';
 import { moveToLane, type Lane } from '@/sync/lanes';
 
-type Exit = 'left' | 'right' | 'up';
+type Dir = 'next' | 'prev' | 'archive' | 'lane';
 
-const exitVariants = {
-  enter: { opacity: 0, scale: 0.96, y: 16 },
-  center: { opacity: 1, scale: 1, x: 0, y: 0 },
-  exit: (dir: Exit) => ({
-    opacity: 0,
-    scale: 0.94,
-    x: dir === 'left' ? -160 : dir === 'right' ? 160 : 0,
-    y: dir === 'up' ? -80 : 0,
-    rotate: dir === 'left' ? -4 : dir === 'right' ? 4 : 0,
-  }),
+const TOSSED = { x: -240, y: -8, rotate: -6, scale: 1, opacity: 0, zIndex: 2 };
+const IN_STACK = { x: 0, y: 24, rotate: 0, scale: 0.94, opacity: 0, zIndex: 0 };
+
+const deckVariants: Variants = {
+  enter: (dir: Dir) => (dir === 'prev' ? TOSSED : IN_STACK),
+  center: { x: 0, y: 0, rotate: 0, scale: 1, opacity: 1, zIndex: 1 },
+  exit: (dir: Dir) =>
+    dir === 'next'
+      ? TOSSED
+      : dir === 'prev'
+        ? IN_STACK
+        : dir === 'archive'
+          ? { x: -280, y: 60, rotate: -12, scale: 0.96, opacity: 0, zIndex: 2 }
+          : { x: 0, y: -140, rotate: 0, scale: 0.92, opacity: 0, zIndex: 2 },
 };
+
+const fadeVariants: Variants = { enter: { opacity: 0 }, center: { opacity: 1 }, exit: { opacity: 0 } };
+
+const cardTransition = { ...SPRING.sheet, zIndex: { duration: 0 } };
+const stackLayer = 'absolute rounded-2xl border border-[var(--glass-border)] bg-[var(--column)]';
 
 export function Focus() {
   const board = useBoard();
@@ -32,10 +41,12 @@ export function Focus() {
   const select = useUI((s) => s.select);
   const setVisibleIds = useUI((s) => s.setVisibleIds);
   const setLayout = useUI((s) => s.setLayout);
-  const [exit, setExit] = useState<Exit>('left');
+  const reduceMotion = useReducedMotion();
   // Unread state at first sight keeps the order stable after opening marks a thread read.
   const wasUnread = useRef(new Map<string, boolean>());
   const lastIndex = useRef(0);
+  const pendingDir = useRef<Dir | null>(null);
+  const shown = useRef<{ id?: string; index: number; dir: Dir }>({ index: 0, dir: 'next' });
 
   const queue = useMemo(() => {
     const inbox = board?.inbox ?? [];
@@ -46,8 +57,22 @@ export function Focus() {
   }, [board]);
 
   const index = queue.findIndex((t) => t.id === selectedId);
-  const current: Thread | undefined = queue[index];
+  // Until the effect below re-selects, keep showing the card that will be picked so the exit isn't lost.
+  const current: Thread | undefined = queue[index] ?? queue[Math.min(lastIndex.current, queue.length - 1)];
   const handled = wasUnread.current.size - queue.length;
+
+  // J/K arrive via global shortcuts, so infer the direction from how the position changed.
+  if (current && current.id !== shown.current.id) {
+    const at = index >= 0 ? index : lastIndex.current;
+    shown.current = {
+      id: current.id,
+      index: at,
+      dir: pendingDir.current ?? (shown.current.id && at < shown.current.index ? 'prev' : 'next'),
+    };
+    pendingDir.current = null;
+  }
+  if (!current) pendingDir.current = null;
+  const dir = shown.current.dir;
 
   useEffect(() => setVisibleIds(queue.map((t) => t.id)), [queue]);
 
@@ -59,21 +84,19 @@ export function Focus() {
     if (queue.length) select(queue[Math.min(lastIndex.current, queue.length - 1)].id);
   }, [queue, index]);
 
-  const advance = (dir: Exit) => setExit(dir);
-
   const archive = () => {
     if (!current) return;
-    advance('left');
+    pendingDir.current = 'archive';
     void runThreadAction(current, 'archive');
   };
   const toLane = (lane: Lane) => {
     if (!current) return;
-    advance('up');
+    pendingDir.current = 'lane';
     void moveToLane(current, lane);
   };
   const skip = () => {
     if (queue.length < 2) return;
-    setExit('right');
+    pendingDir.current = 'next';
     select(queue[(index + 1) % queue.length].id);
   };
 
@@ -132,23 +155,35 @@ export function Focus() {
         ) : (
           <div className="relative mx-auto h-full max-w-4xl">
             {queue.length > 2 && (
-              <div className="absolute inset-x-10 bottom-0 top-6 rounded-2xl border border-[var(--glass-border)] bg-[var(--column)]" />
+              <motion.div
+                key={`back-${current.id}`}
+                initial={reduceMotion ? false : { y: dir === 'prev' ? -6 : 6 }}
+                animate={{ y: 0 }}
+                transition={SPRING.sheet}
+                className={cn(stackLayer, 'inset-x-10 bottom-0 top-6')}
+              />
             )}
             {queue.length > 1 && (
-              <div className="absolute inset-x-5 bottom-0 top-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--column)]" />
+              <motion.div
+                key={`mid-${current.id}`}
+                initial={reduceMotion ? false : { y: dir === 'prev' ? -4 : 4 }}
+                animate={{ y: 0 }}
+                transition={SPRING.sheet}
+                className={cn(stackLayer, 'inset-x-5 bottom-0 top-3')}
+              />
             )}
-            <AnimatePresence initial={false} custom={exit} mode="popLayout">
+            <AnimatePresence initial={false} custom={dir} mode="popLayout">
               <motion.div
                 key={current.id}
-                custom={exit}
-                variants={exitVariants}
+                custom={dir}
+                variants={reduceMotion ? fadeVariants : deckVariants}
                 initial="enter"
                 animate="center"
                 exit="exit"
-                transition={SPRING.sheet}
+                transition={cardTransition}
                 className="absolute inset-x-0 bottom-3 top-0 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-[var(--sheet)] shadow-[0_30px_80px_-24px_rgba(30,10,80,0.45)] backdrop-blur-2xl"
               >
-                <Reader />
+                <Reader threadId={current.id} />
               </motion.div>
             </AnimatePresence>
           </div>

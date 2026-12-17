@@ -82,6 +82,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - `App.tsx` renders the sidebar plus one glass pane. The `ReaderSheet` slide-over is shared by board, chat and brief; focus embeds `Reader` directly.
 - The sidebar's top item is `homeLayout`. Folder clicks switch to classic, and `V` jumps between `homeLayout` and classic.
 - **Focus** (`features/focus`): the queue is the board's inbox lane, ordered by unread-at-first-sight so opening a thread doesn't reorder it. A missing selection auto-picks the item at the last index.
+  - Card-deck transitions use a `Dir` passed to the variants as `custom`. For J/K it is inferred from the index change (the keys are global shortcuts); archive, lane moves and Skip set `pendingDir` explicitly. Each card renders `<Reader threadId={id} />` so an exiting card keeps its own content.
 - **Chat** (`features/chat`): threads are grouped by the counterparty's email (latest 10 threads per person). Bubbles are plain text with quoted history stripped (`stripQuoted`). Quick reply uses `buildReplyDraft()` + `queueSend()`.
 - **Daily brief** (`features/brief`): sections come from `briefSection()` in `src/sync/triage.ts` (pure, tested). It uses the lane first, then heuristics. Updates and Newsletters have "Archive all" with undo. The AI digest (`briefDigest`) only runs on a button click.
 - `src/sync/triage.ts` holds `heuristicLabel`/`briefSection` with no runtime imports, so they're unit-testable. `lanes.ts` imports from it.
