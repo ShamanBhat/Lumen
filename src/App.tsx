@@ -1,4 +1,4 @@
-import { AnimatePresence, MotionConfig } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useEffect, type ReactNode } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { getApiKey } from '@/ai/anthropic';
@@ -33,6 +33,15 @@ function Glass({ children }: { children: ReactNode }) {
   return <div className="glass relative h-full overflow-hidden rounded-2xl">{children}</div>;
 }
 
+// Enter-only so two heavy layouts are never mounted at once.
+function LayoutEnter({ children }: { children: ReactNode }) {
+  return (
+    <motion.div className="h-full" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={MOTION.snappy}>
+      {children}
+    </motion.div>
+  );
+}
+
 export default function App() {
   const accounts = useAccounts();
   const layout = useUI((s) => s.layout);
@@ -50,42 +59,47 @@ export default function App() {
   if (accounts === undefined) return null;
 
   return (
-    <MotionConfig transition={MOTION.snappy}>
+    <MotionConfig transition={MOTION.snappy} reducedMotion="user">
       {accounts.length === 0 ? (
         <Onboarding />
-      ) : layout !== 'classic' ? (
-        <PanelGroup direction="horizontal" autoSaveId="lumen-board" className="h-full p-2 pl-0">
-          <Panel defaultSize={16} minSize={12} maxSize={26}>
-            <Sidebar />
-          </Panel>
-          <ResizeHandle />
-          <Panel minSize={40}>
-            <Glass>
-              {layout === 'board' && <Board />}
-              {layout === 'focus' && <Focus />}
-              {layout === 'chat' && <Chat />}
-              {layout === 'brief' && <Brief />}
-              <AnimatePresence>{selectedId && layout !== 'focus' && <ReaderSheet key="sheet" />}</AnimatePresence>
-            </Glass>
-          </Panel>
-        </PanelGroup>
       ) : (
-        <PanelGroup direction="horizontal" autoSaveId="lumen-layout" className="h-full p-2 pl-0">
-          <Panel defaultSize={18} minSize={13} maxSize={28}>
+        // One group for every layout so the sidebar stays mounted and its width change can animate.
+        <PanelGroup direction="horizontal" autoSaveId="lumen-panels" className="h-full p-2 pl-0">
+          <Panel id="sidebar" order={1} defaultSize={17} minSize={12} maxSize={28}>
             <Sidebar />
           </Panel>
           <ResizeHandle />
-          <Panel defaultSize={32} minSize={22} maxSize={50}>
-            <Glass>
-              <ThreadList />
-            </Glass>
-          </Panel>
-          <ResizeHandle />
-          <Panel minSize={30}>
-            <Glass>
-              <Reader />
-            </Glass>
-          </Panel>
+          {layout !== 'classic' ? (
+            <Panel id="main" order={2} minSize={40}>
+              <Glass>
+                <LayoutEnter key={layout}>
+                  {layout === 'board' && <Board />}
+                  {layout === 'focus' && <Focus />}
+                  {layout === 'chat' && <Chat />}
+                  {layout === 'brief' && <Brief />}
+                </LayoutEnter>
+                <AnimatePresence>{selectedId && layout !== 'focus' && <ReaderSheet key="sheet" />}</AnimatePresence>
+              </Glass>
+            </Panel>
+          ) : (
+            <>
+              <Panel id="list" order={2} defaultSize={32} minSize={22} maxSize={50}>
+                <Glass>
+                  <LayoutEnter>
+                    <ThreadList />
+                  </LayoutEnter>
+                </Glass>
+              </Panel>
+              <ResizeHandle />
+              <Panel id="reader" order={3} minSize={30}>
+                <Glass>
+                  <LayoutEnter>
+                    <Reader />
+                  </LayoutEnter>
+                </Glass>
+              </Panel>
+            </>
+          )}
         </PanelGroup>
       )}
       <CommandPalette />

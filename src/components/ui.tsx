@@ -20,7 +20,7 @@ export function IconButton({
       aria-label={label}
       title={shortcut ? `${label}  ${shortcut}` : label}
       className={cn(
-        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg disabled:pointer-events-none disabled:opacity-40 [&_svg]:h-4 [&_svg]:w-4',
+        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-hover hover:text-fg active:scale-95 disabled:pointer-events-none disabled:opacity-40 [&_svg]:h-4 [&_svg]:w-4',
         className,
       )}
       {...rest}
@@ -56,19 +56,40 @@ export function Button({
 
 const STARRED = 'fill-amber-400 text-amber-400';
 
-function Burst({ radius }: { radius: number }) {
+const BURST_TONES = {
+  amber: { ring: 'border-amber-400', big: 'bg-amber-400', small: 'bg-amber-300' },
+  accent: { ring: 'border-accent', big: 'bg-accent', small: 'bg-accent/60' },
+};
+
+const BURST_SIZES = {
+  sm: { big: '-ml-[3px] -mt-[3px] h-1.5 w-1.5', small: '-ml-[2px] -mt-[2px] h-1 w-1' },
+  lg: { big: '-ml-[5px] -mt-[5px] h-2.5 w-2.5', small: '-ml-[3px] -mt-[3px] h-1.5 w-1.5' },
+};
+
+// Fills its nearest positioned ancestor; give that ancestor `relative`.
+export function Burst({
+  radius,
+  tone = 'amber',
+  size = 'sm',
+}: {
+  radius: number;
+  tone?: keyof typeof BURST_TONES;
+  size?: keyof typeof BURST_SIZES;
+}) {
+  const colors = BURST_TONES[tone];
+  const dots = BURST_SIZES[size];
   return (
     <>
       <motion.span
         aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-full border-2 border-amber-400"
+        className={cn('pointer-events-none absolute inset-0 rounded-full border-2', colors.ring)}
         initial={{ scale: 0.4, opacity: 0.9 }}
         animate={{ scale: 1.9, opacity: 0 }}
         transition={MOTION.pop}
       />
       {Array.from({ length: 8 }, (_, i) => {
         const angle = (i * Math.PI) / 4 - Math.PI / 2;
-        // Alternate long and short sparks; start past the star's edge so they're never hidden under it.
+        // Alternate long and short sparks; start past the icon's edge so they're never hidden under it.
         const r = i % 2 ? radius * 0.75 : radius;
         const x = Math.cos(angle);
         const y = Math.sin(angle);
@@ -78,7 +99,7 @@ function Burst({ radius }: { radius: number }) {
             aria-hidden
             className={cn(
               'pointer-events-none absolute left-1/2 top-1/2 rounded-full',
-              i % 2 ? '-ml-[2px] -mt-[2px] h-1 w-1 bg-amber-300' : '-ml-[3px] -mt-[3px] h-1.5 w-1.5 bg-amber-400',
+              i % 2 ? cn(dots.small, colors.small) : cn(dots.big, colors.big),
             )}
             initial={{ x: x * r * 0.4, y: y * r * 0.4, scale: 0.4, opacity: 0 }}
             animate={{ x: [x * r * 0.4, x * r * 0.85, x * r], y: [y * r * 0.4, y * r * 0.85, y * r], scale: [0.4, 1.2, 0], opacity: [0, 1, 0] }}

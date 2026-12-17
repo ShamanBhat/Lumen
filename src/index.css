@@ -288,6 +288,54 @@ textarea,
   scrollbar-color: var(--border) transparent;
 }
 
+/* Mirrors MOTION in src/lib/motion.ts for CSS-driven animations. */
+:root {
+  --motion-ease: cubic-bezier(0.45, 0, 0.2, 1);
+  --motion-snappy: 320ms;
+  --motion-exit: 200ms;
+}
+
+/* Radix keeps a closing dialog mounted until its exit animation ends. */
+@media (prefers-reduced-motion: no-preference) {
+  .anim-overlay[data-state='open'] {
+    animation: lumen-fade-in var(--motion-snappy) var(--motion-ease);
+  }
+  .anim-overlay[data-state='closed'] {
+    animation: lumen-fade-out var(--motion-exit) var(--motion-ease) forwards;
+  }
+  .anim-dialog[data-state='open'] {
+    animation: lumen-dialog-in var(--motion-snappy) var(--motion-ease);
+  }
+  .anim-dialog[data-state='closed'] {
+    animation: lumen-dialog-out var(--motion-exit) var(--motion-ease) forwards;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--motion-snappy);
+    animation-timing-function: var(--motion-ease);
+  }
+  /* Sidebar width glides on layout switch; panels that just mounted size instantly, and dragging stays 1:1. */
+  [data-panel-id='sidebar'] {
+    transition: flex-grow var(--motion-snappy) var(--motion-ease);
+  }
+  [data-panel-group]:has(> [data-resize-handle-state='drag']) > [data-panel] {
+    transition: none;
+  }
+}
+
+@keyframes lumen-fade-in {
+  from { opacity: 0; }
+}
+@keyframes lumen-fade-out {
+  to { opacity: 0; }
+}
+@keyframes lumen-dialog-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+}
+@keyframes lumen-dialog-out {
+  to { opacity: 0; transform: translateY(-4px) scale(0.97); }
+}
+
 /* G2 (curvature-continuous) corners where supported; elsewhere plain rounding. */
 @supports (corner-shape: squircle) {
   :root {

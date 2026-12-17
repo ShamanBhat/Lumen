@@ -1,18 +1,21 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Archive, CircleDot, Mail, MailOpen, Paperclip, Search, Star, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
+import { motion } from 'motion/react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { IconButton, Spinner, StarBadge, StarIcon } from '@/components/ui';
 import { db } from '@/db';
 import { useAccounts, useThreadList } from '@/hooks/data';
 import type { Account, Thread } from '@/lib/types';
+import { MOTION } from '@/lib/motion';
 import { cn, displayName, formatListDate } from '@/lib/utils';
 import { useUI, type Filters } from '@/store/ui';
 import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { ensureFolderSynced, loadMore, remoteSearch } from '@/sync/engine';
 
 const ROW_HEIGHT = 92;
+const ENTER_WINDOW_MS = 150;
 
 function senders(t: Thread, me?: string) {
   const names = t.participants.map((p) => (p.email.toLowerCase() === me ? 'me' : displayName(p)));
@@ -50,7 +53,7 @@ function ThreadRow({
           {senders(thread, account?.email.toLowerCase())}
         </span>
         {thread.messageCount > 1 && <span className="text-xs text-subtle">{thread.messageCount}</span>}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-subtle group-hover:invisible">
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-subtle transition-opacity group-focus-within:opacity-0 group-hover:opacity-0">
           {thread.hasAttachments && <Paperclip className="h-3 w-3" />}
           <StarBadge starred={thread.starred} />
           {formatListDate(thread.date)}
@@ -62,7 +65,7 @@ function ThreadRow({
       <div className="line-clamp-1 pl-4 text-[12.5px] text-muted">{thread.snippet}</div>
 
       <div
-        className="absolute right-2 top-2 hidden items-center rounded-md border border-border bg-elevated shadow-sm group-hover:flex"
+        className="pointer-events-none absolute right-2 top-2 flex translate-y-0.5 items-center rounded-md border border-border bg-elevated opacity-0 shadow-sm transition group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100"
         onClick={(e) => e.stopPropagation()}
       >
         <IconButton label="Archive" shortcut="E" className="h-7 w-7" onClick={() => runThreadAction(thread, 'archive')}>
@@ -122,6 +125,14 @@ export function ThreadList() {
         : { inbox: 'Inbox', unread: 'Unread', starred: 'Starred' }[ui.view.kind];
 
   const rows = threads ?? [];
+
+  // The live query keeps returning the previous view's rows until the new ones load, so wait for them.
+  const viewKey = ui.view.kind === 'folder' ? ui.view.folderId : ui.view.kind;
+  const [entry, setEntry] = useState({ viewKey, threads, gen: 0, at: 0, pending: false });
+  if (entry.viewKey !== viewKey) setEntry({ ...entry, viewKey, threads, pending: true });
+  else if (entry.pending && threads !== entry.threads)
+    setEntry({ viewKey, threads, gen: entry.gen + 1, at: performance.now(), pending: false });
+
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -217,22 +228,30 @@ export function ThreadList() {
             <p className="text-sm">{ui.query ? 'No matches. Press Enter to search the server.' : 'Nothing here. Enjoy the calm.'}</p>
           </div>
         ) : (
-          <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+          <div key={entry.gen} style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
             {items.map((item) => {
               const t = rows[item.index];
+              // Only rows mounted by the view switch stagger in; rows mounted by scrolling appear as-is.
+              const entering = entry.gen > 0 && performance.now() - entry.at < ENTER_WINDOW_MS;
               return (
                 <div
                   key={t.id}
                   style={{ position: 'absolute', top: 0, left: 0, right: 0, height: item.size, transform: `translateY(${item.start}px)` }}
                   className="py-[3px]"
                 >
-                  <ThreadRow
-                    thread={t}
-                    account={accountById.get(t.accountId)}
-                    selected={t.id === ui.selectedThreadId}
-                    showAccount={accounts.length > 1 && ui.view.kind !== 'folder'}
-                    onSelect={() => ui.select(t.id)}
-                  />
+                  <motion.div
+                    initial={entering ? { opacity: 0, y: 10 } : false}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ ...MOTION.snappy, delay: Math.min(item.index - items[0].index, 10) * 0.03 }}
+                  >
+                    <ThreadRow
+                      thread={t}
+                      account={accountById.get(t.accountId)}
+                      selected={t.id === ui.selectedThreadId}
+                      showAccount={accounts.length > 1 && ui.view.kind !== 'folder'}
+                      onSelect={() => ui.select(t.id)}
+                    />
+                  </motion.div>
                 </div>
               );
             })}

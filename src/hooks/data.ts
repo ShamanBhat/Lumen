@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { db } from '@/db';
 import type { Account, Folder, Thread } from '@/lib/types';
@@ -68,22 +68,34 @@ export function useApplyTheme() {
   const dark = useIsDark();
   const palette = useUI((s) => s.palette);
   const accent = useUI((s) => s.accent);
+  const applied = useRef<{ dark: boolean; palette: string } | null>(null);
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle('dark', dark);
-    root.dataset.mode = dark ? 'dark' : 'light';
-    root.dataset.palette = palette;
-    if (accent && isHexColor(accent)) {
-      delete root.dataset.accent;
-      root.style.setProperty('--accent', accent);
-      root.style.setProperty('--accent-fg', readableOn(accent));
+    const apply = () => {
+      root.classList.toggle('dark', dark);
+      root.dataset.mode = dark ? 'dark' : 'light';
+      root.dataset.palette = palette;
+      if (accent && isHexColor(accent)) {
+        delete root.dataset.accent;
+        root.style.setProperty('--accent', accent);
+        root.style.setProperty('--accent-fg', readableOn(accent));
+      } else {
+        root.style.removeProperty('--accent');
+        root.style.removeProperty('--accent-fg');
+        if (accent) root.dataset.accent = accent;
+        else delete root.dataset.accent;
+      }
+      syncThemeColor(getComputedStyle(root).getPropertyValue('--chrome').trim());
+    };
+    const prev = applied.current;
+    applied.current = { dark, palette };
+    // Cross-fade mode/palette switches; first paint and live accent picking apply instantly.
+    const fade = !!prev && (prev.dark !== dark || prev.palette !== palette);
+    if (fade && 'startViewTransition' in document && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.startViewTransition(apply);
     } else {
-      root.style.removeProperty('--accent');
-      root.style.removeProperty('--accent-fg');
-      if (accent) root.dataset.accent = accent;
-      else delete root.dataset.accent;
+      apply();
     }
-    syncThemeColor(getComputedStyle(root).getPropertyValue('--chrome').trim());
   }, [dark, palette, accent]);
 }
 

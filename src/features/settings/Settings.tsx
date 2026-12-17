@@ -261,7 +261,7 @@ function AppearanceTab() {
     { id: 'system', label: 'System', icon: Monitor },
   ];
   const custom = accent && isHexColor(accent) ? accent : null;
-  const swatch = 'grid h-8 w-8 place-items-center rounded-full ring-offset-2 ring-offset-[var(--elevated)] transition-transform hover:scale-110';
+  const swatch = 'grid h-8 w-8 place-items-center rounded-full ring-offset-2 ring-offset-[var(--elevated)] transition-transform hover:scale-110 active:scale-95';
 
   return (
     <div className="space-y-8">
@@ -271,7 +271,7 @@ function AppearanceTab() {
             <button key={l.id} onClick={() => setHomeLayout(l.id)} className="group text-left">
               <div
                 className={cn(
-                  'relative aspect-[16/10] overflow-hidden rounded-xl border transition-all group-hover:-translate-y-0.5 group-hover:shadow-md',
+                  'relative aspect-[16/10] overflow-hidden rounded-xl border transition-all group-hover:-translate-y-0.5 group-hover:shadow-md group-active:translate-y-0 group-active:scale-[0.98]',
                   homeLayout === l.id ? 'border-accent ring-2 ring-accent/40' : 'border-border',
                 )}
               >
@@ -299,7 +299,7 @@ function AppearanceTab() {
               key={m.id}
               onClick={() => setTheme(m.id)}
               className={cn(
-                'flex h-8 items-center gap-2 rounded-lg px-4 text-[13px] font-medium transition-all',
+                'flex h-8 items-center gap-2 rounded-lg px-4 text-[13px] font-medium transition-all active:scale-[0.98]',
                 theme === m.id ? 'bg-elevated text-fg shadow-sm' : 'text-muted hover:text-fg',
               )}
             >
@@ -316,7 +316,7 @@ function AppearanceTab() {
             <button key={p.id} onClick={() => setPalette(p.id)} className="group text-left">
               <div
                 className={cn(
-                  'relative aspect-[16/10] overflow-hidden rounded-xl border transition-all group-hover:-translate-y-0.5 group-hover:shadow-md',
+                  'relative aspect-[16/10] overflow-hidden rounded-xl border transition-all group-hover:-translate-y-0.5 group-hover:shadow-md group-active:translate-y-0 group-active:scale-[0.98]',
                   palette === p.id ? 'border-accent ring-2 ring-accent/40' : 'border-border',
                 )}
               >
@@ -474,8 +474,8 @@ export function Settings() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px]" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex h-[600px] max-h-[calc(100vh-4rem)] w-[820px] max-w-[calc(100vw-4rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-elevated shadow-2xl outline-none backdrop-blur-2xl">
+        <Dialog.Overlay className="anim-overlay fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px]" />
+        <Dialog.Content className="anim-dialog fixed left-1/2 top-1/2 z-50 flex h-[600px] max-h-[calc(100vh-4rem)] w-[820px] max-w-[calc(100vw-4rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-elevated shadow-2xl outline-none backdrop-blur-2xl">
           <nav className="w-52 shrink-0 space-y-px border-r border-border bg-hover p-3">
             <Dialog.Title className="px-2 pb-3 pt-1 text-xs font-medium text-subtle">Settings</Dialog.Title>
             {TABS.map((t) => (

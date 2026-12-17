@@ -23,7 +23,7 @@ import {
 } from 'motion/react';
 import { MOTION, RELEASE } from '@/lib/motion';
 import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import { Kbd } from '@/components/ui';
+import { Burst, Kbd } from '@/components/ui';
 import { useBoard } from '@/features/board/useBoard';
 import { openReply } from '@/features/composer/replies';
 import { Reader } from '@/features/reader/Reader';
@@ -156,6 +156,17 @@ export function Focus() {
   if (!current) pendingDir.current = null;
   const dir = shown.current.dir;
 
+  // Celebrate only when the queue empties while watching, not when opening an empty Focus.
+  const wasFull = useRef(false);
+  const celebrate = useRef(false);
+  if (queue.length) {
+    wasFull.current = true;
+    celebrate.current = false;
+  } else if (wasFull.current) {
+    wasFull.current = false;
+    celebrate.current = true;
+  }
+
   useEffect(() => setVisibleIds(queue.map((t) => t.id)), [queue]);
 
   useEffect(() => {
@@ -264,12 +275,19 @@ export function Focus() {
             animate={{ opacity: 1, scale: 1 }}
             className="flex h-full flex-col items-center justify-center gap-3 text-center"
           >
-            <CheckCircle2 className="h-14 w-14 text-accent" strokeWidth={1.4} />
+            <motion.span
+              className="relative inline-flex"
+              animate={celebrate.current ? { scale: [0.6, 1.15, 1] } : undefined}
+              transition={MOTION.pop}
+            >
+              <CheckCircle2 className="h-14 w-14 text-accent" strokeWidth={1.4} />
+              {celebrate.current && <Burst radius={56} tone="accent" size="lg" />}
+            </motion.span>
             <h2 className="text-2xl font-bold tracking-tight">Inbox zero</h2>
             <p className="max-w-sm text-[14px] text-muted">Everything has been triaged. Take a breath, or check what's waiting on the board.</p>
             <button
               onClick={() => setLayout('board')}
-              className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-elevated px-3 py-1.5 text-[13px] font-medium hover:bg-hover"
+              className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-elevated px-3 py-1.5 text-[13px] font-medium transition hover:bg-hover active:scale-[0.98]"
             >
               <Columns3 className="h-4 w-4" /> Open board
             </button>
@@ -321,7 +339,7 @@ export function Focus() {
             key={a.label}
             onClick={a.run}
             disabled={!current}
-            className="group flex min-w-[96px] flex-col items-center gap-1 rounded-xl border border-[var(--glass-border)] bg-elevated px-3 py-2 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md disabled:pointer-events-none disabled:opacity-40"
+            className="group flex min-w-[96px] flex-col items-center gap-1 rounded-xl border border-[var(--glass-border)] bg-elevated px-3 py-2 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40"
           >
             <a.icon className={cn('h-5 w-5', a.tone ?? 'text-muted')} />
             <span className="text-[12px] font-medium">{a.label}</span>

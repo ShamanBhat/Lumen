@@ -16,7 +16,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
-import { Avatar, Button, StarBadge } from '@/components/ui';
+import { Avatar, Burst, Button, StarBadge } from '@/components/ui';
 import type { Lane } from '@/db';
 import { useAccounts } from '@/hooks/data';
 import { EASE_CSS, fade, MOTION } from '@/lib/motion';
@@ -153,6 +153,16 @@ function Column({
   const { setNodeRef, isOver } = useDroppable({ id: lane.id });
   const reduceMotion = useReducedMotion();
   const unread = threads.filter((t) => t.unread).length;
+  // Celebrate only when the inbox empties while watching.
+  const wasFull = useRef(false);
+  const celebrate = useRef(false);
+  if (threads.length) {
+    wasFull.current = true;
+    celebrate.current = false;
+  } else if (wasFull.current) {
+    wasFull.current = false;
+    celebrate.current = lane.id === 'inbox';
+  }
   return (
     <div
       ref={setNodeRef}
@@ -196,7 +206,18 @@ function Column({
               isOver ? 'border-accent/50 text-accent' : 'border-border',
             )}
           >
-            {lane.id === 'inbox' ? 'Inbox zero 🎉' : 'Drop conversations here'}
+            {lane.id === 'inbox' ? (
+              <motion.span
+                className="relative px-3 py-1"
+                animate={celebrate.current ? { scale: [0.6, 1.15, 1] } : undefined}
+                transition={MOTION.pop}
+              >
+                Inbox zero 🎉
+                {celebrate.current && <Burst radius={30} tone="accent" />}
+              </motion.span>
+            ) : (
+              'Drop conversations here'
+            )}
           </div>
         )}
       </div>

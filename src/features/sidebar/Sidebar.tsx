@@ -18,7 +18,8 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { AnimatePresence, motion, type Variants } from 'motion/react';
+import { useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { reconnectAccount } from '@/auth/accounts';
 import { IconButton, Kbd, Logo, Spinner, modKey } from '@/components/ui';
@@ -26,6 +27,7 @@ import { db } from '@/db';
 import { useAccounts } from '@/hooks/data';
 import type { Account, Folder, FolderRole } from '@/lib/types';
 import { layoutInfo } from '@/lib/layouts';
+import { MOTION } from '@/lib/motion';
 import { cn, errorMessage } from '@/lib/utils';
 import { toast, useUI, type View } from '@/store/ui';
 import { syncAll } from '@/sync/engine';
@@ -46,6 +48,35 @@ const ROLE_ICON: Record<FolderRole, LucideIcon> = {
 const sameView = (a: View | null, b: View) =>
   !!a && a.kind === b.kind && (a.kind !== 'folder' || (b.kind === 'folder' && a.folderId === b.folderId));
 
+const LIST_VARIANTS: Variants = {
+  closed: { height: 0, opacity: 0, transition: MOTION.snappy },
+  open: { height: 'auto', opacity: 1, transition: { ...MOTION.sheet, staggerChildren: 0.025, delayChildren: 0.04 } },
+};
+
+const ITEM_VARIANTS: Variants = {
+  closed: { opacity: 0, x: -8 },
+  open: { opacity: 1, x: 0, transition: MOTION.snappy },
+};
+
+// Height grows while the items fade in one after another.
+function Collapsible({ open, className, children }: { open: boolean; className?: string; children: ReactNode }) {
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          variants={LIST_VARIANTS}
+          initial="closed"
+          animate="open"
+          exit="closed"
+          className={cn('overflow-hidden', className)}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 function NavItem({
   icon: Icon,
   label,
@@ -65,13 +96,16 @@ function NavItem({
     <button
       onClick={onClick}
       className={cn(
-        'group flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-left text-[13.5px] transition-colors',
-        active ? 'bg-selected font-medium text-fg' : 'text-muted hover:bg-hover hover:text-fg',
+        'group relative flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-left text-[13.5px] transition active:scale-[0.98]',
+        active ? 'font-medium text-fg' : 'text-muted hover:bg-hover hover:text-fg',
       )}
     >
-      <Icon className="h-4 w-4 shrink-0" style={color ? { color } : undefined} strokeWidth={active ? 2.2 : 1.8} />
-      <span className="truncate">{label}</span>
-      {!!count && <span className="ml-auto text-xs tabular-nums text-subtle">{count}</span>}
+      {active && (
+        <motion.span layoutId="nav-active" className="absolute inset-0 rounded-md bg-selected" transition={MOTION.snappy} />
+      )}
+      <Icon className="relative h-4 w-4 shrink-0" style={color ? { color } : undefined} strokeWidth={active ? 2.2 : 1.8} />
+      <span className="relative truncate">{label}</span>
+      {!!count && <span className="relative ml-auto text-xs tabular-nums text-subtle">{count}</span>}
     </button>
   );
 }
@@ -111,14 +145,15 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
   };
 
   const item = (f: Folder) => (
-    <NavItem
-      key={f.id}
-      icon={ROLE_ICON[f.role]}
-      label={f.name}
-      count={f.unread}
-      active={sameView(view, { kind: 'folder', folderId: f.id })}
-      onClick={() => setView({ kind: 'folder', folderId: f.id })}
-    />
+    <motion.div key={f.id} variants={ITEM_VARIANTS}>
+      <NavItem
+        icon={ROLE_ICON[f.role]}
+        label={f.name}
+        count={f.unread}
+        active={sameView(view, { kind: 'folder', folderId: f.id })}
+        onClick={() => setView({ kind: 'folder', folderId: f.id })}
+      />
+    </motion.div>
   );
 
   return (
@@ -141,11 +176,11 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
           Reconnect account
         </button>
       )}
-      {open && (
-        <div className="mt-0.5 space-y-px">
-          {system.map(item)}
-          {labels.length > 0 && (
-            <>
+      <Collapsible open={open} className="mt-0.5 space-y-px">
+        {system.map(item)}
+        {labels.length > 0 && (
+          <>
+            <motion.div variants={ITEM_VARIANTS}>
               <button
                 onClick={() => setShowLabels(!showLabels)}
                 className="flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-[13.5px] text-subtle hover:bg-hover"
@@ -153,11 +188,13 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
                 <ChevronRight className={cn('h-4 w-4 transition-transform', showLabels && 'rotate-90')} />
                 {account.provider === 'gmail' ? 'Labels' : 'Folders'}
               </button>
-              {showLabels && <div className="ml-3 space-y-px">{labels.map(item)}</div>}
-            </>
-          )}
-        </div>
-      )}
+            </motion.div>
+            <Collapsible open={showLabels} className="ml-3 space-y-px">
+              {labels.map(item)}
+            </Collapsible>
+          </>
+        )}
+      </Collapsible>
     </div>
   );
 }
@@ -206,7 +243,7 @@ export function Sidebar() {
         </span>
       </button>
 
-      <nav className="flex-1 overflow-y-auto px-2 pb-4">
+      <motion.nav layoutScroll className="flex-1 overflow-y-auto px-2 pb-4">
         <div className="space-y-px">
           {homeLayout !== 'classic' && (
             <NavItem
@@ -239,7 +276,7 @@ export function Sidebar() {
         {accounts.map((a) => (
           <AccountSection key={a.id} account={a} folders={folders.filter((f) => f.accountId === a.id)} />
         ))}
-      </nav>
+      </motion.nav>
 
       <footer className="flex items-center gap-1 border-t border-border px-3 py-2">
         <span className="flex items-center gap-1.5 text-xs text-subtle">
