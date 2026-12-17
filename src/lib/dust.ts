@@ -1,10 +1,9 @@
-import { animate, cubicBezier } from 'motion/react';
-import { EASE } from '@/lib/motion';
+import { EASE_CSS } from '@/lib/motion';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const DURATION = 1.3;
-const EASE_FN = cubicBezier(...EASE);
-let seq = 0;
+const LAYERS = 12;
+const SPREAD = 0.55;
+const DRIFT = 0.85;
+const DURATION = SPREAD + DRIFT;
 let dustingTimer: ReturnType<typeof setTimeout> | undefined;
 let layer: HTMLDivElement | null = null;
 
@@ -19,37 +18,25 @@ function getLayer() {
   return layer;
 }
 
-function svgEl(name: string, attrs: Record<string, string>) {
-  const el = document.createElementNS(SVG_NS, name);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  return el;
-}
-
-const seed = () => String(Math.floor(Math.random() * 1000));
-
-// Punches the snapshot into separate specks (noise alpha threshold), then scatters them with coarser noise.
-function dustFilter(id: string) {
-  const svg = svgEl('svg', { width: '0', height: '0' });
-  svg.style.position = 'absolute';
-  const filter = svgEl('filter', { id, x: '-50%', y: '-50%', width: '200%', height: '200%', 'color-interpolation-filters': 'sRGB' });
-  const grain = svgEl('feComponentTransfer', { in: 'grainNoise', result: 'specks' });
-  const threshold = svgEl('feFuncA', { type: 'discrete', tableValues: '0 1' });
-  grain.append(threshold);
-  const displace = svgEl('feDisplacementMap', { in: 'grains', in2: 'scatter', scale: '0', xChannelSelector: 'R', yChannelSelector: 'G' });
-  filter.append(
-    svgEl('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.3', numOctaves: '1', seed: seed(), result: 'grainNoise' }),
-    grain,
-    svgEl('feComposite', { in: 'SourceGraphic', in2: 'specks', operator: 'in', result: 'grains' }),
-    svgEl('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.12', numOctaves: '2', seed: seed(), result: 'scatter' }),
-    displace,
-  );
-  svg.append(filter);
-  return { svg, displace, threshold };
-}
-
-function setMask(el: HTMLElement, mask: string) {
-  el.style.setProperty('mask-image', mask);
-  el.style.setProperty('-webkit-mask-image', mask);
+// Splits the element's area into LAYERS disjoint speck masks; left cells land in earlier layers so the dust sweeps left to right.
+function speckMasks(width: number, height: number) {
+  // Coarser specks on big elements (the reader) keep the mask encoding cheap.
+  const cell = width * height > 100_000 ? 3 : 2;
+  const w = Math.max(1, Math.ceil(width / cell));
+  const h = Math.max(1, Math.ceil(height / cell));
+  const owner = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) owner[y * w + x] = Math.min(LAYERS - 1, Math.floor(((x / w) * 0.6 + Math.random() * 0.4) * LAYERS));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(w, h);
+  return Array.from({ length: LAYERS }, (_, k) => {
+    for (let i = 0; i < owner.length; i++) img.data[i * 4 + 3] = owner[i] === k ? 255 : 0;
+    ctx.putImageData(img, 0, 0);
+    return canvas.toDataURL();
+  });
 }
 
 // The part of el not cut off by scrolling ancestors (e.g. a long message in the reader).
@@ -90,8 +77,6 @@ export function dustOut(threadId: string) {
     const c = clipRect(el);
     if (!c || !isVisible(el, c)) continue;
     const r = el.getBoundingClientRect();
-    const id = `lumen-dust-${++seq}`;
-    const { svg, displace, threshold } = dustFilter(id);
     const clone = el.cloneNode(true) as HTMLElement;
     clone.removeAttribute('data-thread-id');
     clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
@@ -102,39 +87,55 @@ export function dustOut(threadId: string) {
     });
     Object.assign(clone.style, {
       position: 'absolute',
-      left: `${r.left}px`,
-      top: `${r.top}px`,
+      left: '0',
+      top: '0',
       width: `${r.width}px`,
       height: `${r.height}px`,
       margin: '0',
       transform: 'none',
       transition: 'none',
+      maskSize: '100% 100%',
+      webkitMaskSize: '100% 100%',
+      maskRepeat: 'no-repeat',
+      webkitMaskRepeat: 'no-repeat',
+    });
+    const group = document.createElement('div');
+    Object.assign(group.style, {
+      position: 'absolute',
+      left: `${r.left}px`,
+      top: `${r.top}px`,
+      width: `${r.width}px`,
+      height: `${r.height}px`,
       clipPath: `inset(${c.top - r.top}px ${r.right - c.right}px ${r.bottom - c.bottom}px ${c.left - r.left}px)`,
     });
-    // Intact part ahead of the sweep front; the dust copy shows what's behind it.
-    const dust = clone.cloneNode(true) as HTMLElement;
-    Object.assign(dust.style, { filter: `url(#${id})`, willChange: 'transform, opacity' });
-    getLayer().append(svg, dust, clone);
-    animate(0, 1, {
-      duration: DURATION,
-      ease: 'linear',
-      onUpdate: (t) => {
-        const p = EASE_FN(t);
-        const front = p * 150 - 25;
-        setMask(clone, `linear-gradient(100deg, transparent ${front - 6}%, #000 ${front + 6}%)`);
-        setMask(dust, `linear-gradient(100deg, #000 ${front - 6}%, transparent ${front + 6}%)`);
-        // Noise alpha clusters around 0.5, so raising the cutoff from 0.42 to 0.62 thins the specks out.
-        const cut = Math.round((0.42 + t * 0.2) * 50);
-        threshold.setAttribute('tableValues', [...Array(50)].map((_, i) => (i >= cut ? 1 : 0)).join(' '));
-        displace.setAttribute('scale', String(20 + t * 120));
-        dust.style.opacity = String(1 - t ** 1.5);
-        dust.style.transform = `translate(${t * 50}px, ${-t * 30}px)`;
-      },
-      onComplete: () => {
-        clone.remove();
-        dust.remove();
-        svg.remove();
-      },
+    // Static masks + transform/opacity only, so browsers (Safari especially) can run it on the compositor.
+    const specks = speckMasks(r.width, r.height).map((mask, k) => {
+      const s = clone.cloneNode(true) as HTMLElement;
+      s.style.setProperty('mask-image', `url(${mask})`);
+      s.style.setProperty('-webkit-mask-image', `url(${mask})`);
+      const angle = (-Math.PI / 2) * (0.15 + Math.random() * 0.6);
+      const dist = 40 + Math.random() * 60;
+      const keyframes = [
+        { transform: 'translate(0, 0)', opacity: 1 },
+        { transform: `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px)`, opacity: 0 },
+      ];
+      return { s, keyframes, delay: (k / LAYERS) * SPREAD * 1000 };
     });
+    group.append(...specks.map((p) => p.s));
+    getLayer().append(group);
+    // The real removal can lag (Safari's IndexedDB is slow), so hide it or it shows through the dust.
+    el.style.visibility = 'hidden';
+    // Start after the layers have painted, otherwise a slow first paint (Safari) eats the start of the animation.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const runs = specks.map(({ s, keyframes, delay }) =>
+          s.animate(keyframes, { duration: DRIFT * 1000, delay, easing: EASE_CSS, fill: 'both' }),
+        );
+        void runs[runs.length - 1].finished.finally(() => {
+          el.style.visibility = '';
+          group.remove();
+        });
+      }),
+    );
   }
 }
