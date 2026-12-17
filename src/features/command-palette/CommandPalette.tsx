@@ -106,8 +106,8 @@ export function CommandPalette() {
       open={open}
       onOpenChange={setOpen}
       label="Command menu"
-      overlayClassName="fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px]"
-      contentClassName="fixed left-1/2 top-[18%] z-50 w-[620px] max-w-[calc(100vw-2rem)] -translate-x-1/2 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-elevated shadow-[0_30px_90px_-20px_rgba(30,10,80,0.5)] backdrop-blur-2xl"
+      overlayClassName="anim-overlay fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px]"
+      contentClassName="anim-dialog origin-top fixed left-1/2 top-[18%] z-50 w-[620px] max-w-[calc(100vw-2rem)] -translate-x-1/2 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-elevated shadow-[0_30px_90px_-20px_rgba(30,10,80,0.5)] backdrop-blur-2xl"
     >
       <Command.Input
         value={search}

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { MOTION } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { useUI } from '@/store/ui';
 
@@ -16,7 +17,7 @@ export function Toaster() {
             initial={{ opacity: 0, y: 12, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 34 }}
+            transition={MOTION.snappy}
             className={cn(
               'pointer-events-auto flex max-w-md items-center gap-3 rounded-xl px-4 py-2.5 text-[13px] shadow-lg backdrop-blur-xl',
               t.tone === 'error' ? 'bg-danger text-white' : 'border border-white/15 bg-[#16131f]/85 text-white dark:bg-white/85 dark:text-[#16131f]',

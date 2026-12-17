@@ -1,10 +1,11 @@
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useEffect, type ReactNode } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { getApiKey } from '@/ai/anthropic';
+import { SkyOrb } from '@/components/SkyOrb';
 import { Toaster } from '@/components/Toaster';
 import { Board } from '@/features/board/Board';
-import { ReaderSheet } from '@/features/board/ReaderSheet';
+import { DockedReader, ReaderSheet } from '@/features/board/ReaderSheet';
 import { Brief } from '@/features/brief/Brief';
 import { Chat } from '@/features/chat/Chat';
 import { CommandPalette } from '@/features/command-palette/CommandPalette';
@@ -17,6 +18,7 @@ import { Sidebar } from '@/features/sidebar/Sidebar';
 import { ThreadList } from '@/features/thread-list/ThreadList';
 import { useAccounts, useApplyTheme } from '@/hooks/data';
 import { useGlobalShortcuts } from '@/hooks/useShortcuts';
+import { MOTION } from '@/lib/motion';
 import { useUI } from '@/store/ui';
 import { startBackgroundSync } from '@/sync/engine';
 
@@ -32,11 +34,22 @@ function Glass({ children }: { children: ReactNode }) {
   return <div className="glass relative h-full overflow-hidden rounded-2xl">{children}</div>;
 }
 
+// Enter-only so two heavy layouts are never mounted at once.
+function LayoutEnter({ children }: { children: ReactNode }) {
+  return (
+    <motion.div className="h-full" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={MOTION.snappy}>
+      {children}
+    </motion.div>
+  );
+}
+
 export default function App() {
   const accounts = useAccounts();
   const layout = useUI((s) => s.layout);
   const selectedId = useUI((s) => s.selectedThreadId);
-  useApplyTheme();
+  const boardSplit = useUI((s) => s.boardSplit);
+  const docked = layout === 'board' && boardSplit && !!selectedId;
+  const sky = useApplyTheme();
   useGlobalShortcuts();
 
   useEffect(() => startBackgroundSync(), []);
@@ -49,48 +62,73 @@ export default function App() {
   if (accounts === undefined) return null;
 
   return (
-    <>
+    <MotionConfig transition={MOTION.snappy} reducedMotion="user">
+      <SkyOrb sky={sky} />
       {accounts.length === 0 ? (
         <Onboarding />
-      ) : layout !== 'classic' ? (
-        <PanelGroup direction="horizontal" autoSaveId="lumen-board" className="h-full p-2 pl-0">
-          <Panel defaultSize={16} minSize={12} maxSize={26}>
-            <Sidebar />
-          </Panel>
-          <ResizeHandle />
-          <Panel minSize={40}>
-            <Glass>
-              {layout === 'board' && <Board />}
-              {layout === 'focus' && <Focus />}
-              {layout === 'chat' && <Chat />}
-              {layout === 'brief' && <Brief />}
-              <AnimatePresence>{selectedId && layout !== 'focus' && <ReaderSheet key="sheet" />}</AnimatePresence>
-            </Glass>
-          </Panel>
-        </PanelGroup>
       ) : (
-        <PanelGroup direction="horizontal" autoSaveId="lumen-layout" className="h-full p-2 pl-0">
-          <Panel defaultSize={18} minSize={13} maxSize={28}>
+        // One group for every layout so the sidebar stays mounted and its width change can animate.
+        <PanelGroup direction="horizontal" autoSaveId="lumen-panels" className="h-full p-2 pl-0">
+          <Panel id="sidebar" order={1} defaultSize={17} minSize={12} maxSize={28}>
             <Sidebar />
           </Panel>
           <ResizeHandle />
-          <Panel defaultSize={32} minSize={22} maxSize={50}>
-            <Glass>
-              <ThreadList />
-            </Glass>
-          </Panel>
-          <ResizeHandle />
-          <Panel minSize={30}>
-            <Glass>
-              <Reader />
-            </Glass>
-          </Panel>
+          {layout !== 'classic' ? (
+            <>
+              <Panel id="main" order={2} minSize={40}>
+                <Glass>
+                  <LayoutEnter key={layout}>
+                    {layout === 'board' && <Board />}
+                    {layout === 'focus' && <Focus />}
+                    {layout === 'chat' && <Chat />}
+                    {layout === 'brief' && <Brief />}
+                  </LayoutEnter>
+                  <AnimatePresence>{selectedId && layout !== 'focus' && !docked && <ReaderSheet key="sheet" />}</AnimatePresence>
+                </Glass>
+              </Panel>
+              {docked && (
+                <>
+                  <ResizeHandle />
+                  <Panel id="board-reader" order={3} defaultSize={38} minSize={28}>
+                    <motion.div
+                      className="h-full"
+                      initial={{ opacity: 0, x: 24 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={MOTION.sheet}
+                    >
+                      <Glass>
+                        <DockedReader />
+                      </Glass>
+                    </motion.div>
+                  </Panel>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <Panel id="list" order={2} defaultSize={32} minSize={22} maxSize={50}>
+                <Glass>
+                  <LayoutEnter>
+                    <ThreadList />
+                  </LayoutEnter>
+                </Glass>
+              </Panel>
+              <ResizeHandle />
+              <Panel id="reader" order={3} minSize={30}>
+                <Glass>
+                  <LayoutEnter>
+                    <Reader />
+                  </LayoutEnter>
+                </Glass>
+              </Panel>
+            </>
+          )}
         </PanelGroup>
       )}
       <CommandPalette />
       <Composer />
       <Settings />
       <Toaster />
-    </>
+    </MotionConfig>
   );
 }

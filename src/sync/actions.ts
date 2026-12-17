@@ -1,4 +1,5 @@
 import { db } from '@/db';
+import { dustOut } from '@/lib/dust';
 import type { Thread, ThreadAction } from '@/lib/types';
 import { toast, useUI } from '@/store/ui';
 import { applyThreadAction } from './outbox';
@@ -7,6 +8,8 @@ const UNDO: Partial<Record<ThreadAction, ThreadAction>> = { archive: 'moveToInbo
 const LABEL: Partial<Record<ThreadAction, string>> = { archive: 'Archived', trash: 'Moved to Trash' };
 
 export async function runThreadAction(thread: Thread, action: ThreadAction, opts: { silent?: boolean } = {}) {
+  // Snapshot before the selection moves and the row is removed.
+  if (action === 'trash') dustOut(thread.id);
   const removes = action === 'archive' || action === 'trash';
   if (removes) {
     const ui = useUI.getState();

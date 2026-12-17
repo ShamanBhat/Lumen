@@ -1,7 +1,9 @@
-export type PaletteId = 'aurora' | 'ocean' | 'sunset' | 'forest' | 'graphite' | 'neon';
+export type PaletteId = 'aurora' | 'daylight' | 'ocean' | 'sunset' | 'forest' | 'graphite' | 'neon';
 
-export const PALETTES: { id: PaletteId; name: string; blurb: string }[] = [
+/** `dynamic` themes change on their own and pick light or dark themselves. */
+export const PALETTES: { id: PaletteId; name: string; blurb: string; dynamic?: boolean }[] = [
   { id: 'aurora', name: 'Aurora', blurb: 'Pastel mesh, violet accent' },
+  { id: 'daylight', name: 'Daylight', blurb: 'Follows the sun through the day', dynamic: true },
   { id: 'ocean', name: 'Ocean', blurb: 'Aqua and deep sea blues' },
   { id: 'sunset', name: 'Sunset', blurb: 'Peach, coral and plum' },
   { id: 'forest', name: 'Forest', blurb: 'Mint, sage and pine' },

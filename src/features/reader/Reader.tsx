@@ -1,21 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import {
-  Archive,
-  Download,
-  Forward,
-  ImageOff,
-  Inbox,
-  Mail,
-  MailOpen,
-  Paperclip,
-  Reply,
-  ReplyAll,
-  Star,
-  Trash2,
-} from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useState } from 'react';
-import { Avatar, IconButton, Kbd, Spinner } from '@/components/ui';
+import { Archive, Download, Forward, ImageOff, Inbox, Mail, MailOpen, Paperclip, Reply, ReplyAll, Trash2 } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { fade, MOTION } from '@/lib/motion';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Avatar, IconButton, Kbd, Spinner, StarIcon } from '@/components/ui';
 import { db } from '@/db';
 import { openReply } from '@/features/composer/replies';
 import { useSelectedThread } from '@/hooks/data';
@@ -28,6 +16,7 @@ import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { loadThread } from '@/sync/engine';
 import { AiPanel } from './AiPanel';
 import { MessageBody } from './MessageBody';
+import { QuickActions } from './QuickActions';
 
 async function downloadAttachment(account: Account, message: Message, att: AttachmentMeta) {
   try {
@@ -41,6 +30,32 @@ async function downloadAttachment(account: Account, message: Message, att: Attac
   } catch (e) {
     toast(`Download failed: ${errorMessage(e)}`, { tone: 'error' });
   }
+}
+
+// Animates real height (not scale) so text never squishes, and follows late iframe measurements.
+function GrowBody({ children }: { children: ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const measure = () => setHeight(el.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <motion.div
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height, opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={MOTION.sheet}
+      className="overflow-hidden"
+    >
+      <div ref={inner}>{children}</div>
+    </motion.div>
+  );
 }
 
 function MessageCard({
@@ -57,8 +72,33 @@ function MessageCard({
   allowRemote: boolean;
 }) {
   const recipients = [...message.to, ...message.cc].map(displayName).join(', ');
+  const reduceMotion = useReducedMotion();
+  const body = (
+    <div className="px-5 pb-5">
+      <QuickActions message={message} />
+      <MessageBody message={message} allowRemote={allowRemote} />
+      {message.attachments.length > 0 && account && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {message.attachments.map((att) => (
+            <button
+              key={att.id}
+              onClick={() => void downloadAttachment(account, message, att)}
+              className="group flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-[12.5px] hover:bg-hover"
+            >
+              <Paperclip className="h-3.5 w-3.5 text-subtle" />
+              <span className="max-w-[200px] truncate font-medium">{att.filename}</span>
+              <span className="text-subtle">{formatBytes(att.size)}</span>
+              <Download className="h-3.5 w-3.5 text-subtle opacity-0 group-hover:opacity-100" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
   return (
-    <article className="rounded-xl border border-border bg-elevated shadow-xs">
+    <article
+      className={cn('rounded-xl border border-border bg-elevated transition-shadow', expanded ? 'shadow-sm' : 'shadow-xs')}
+    >
       <header onClick={onToggle} className="flex cursor-default items-start gap-3 px-5 py-3.5">
         <Avatar address={message.from} size={34} />
         <div className="min-w-0 flex-1">
@@ -74,27 +114,7 @@ function MessageCard({
           </div>
         </div>
       </header>
-      {expanded && (
-        <div className="px-5 pb-5">
-          <MessageBody message={message} allowRemote={allowRemote} />
-          {message.attachments.length > 0 && account && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {message.attachments.map((att) => (
-                <button
-                  key={att.id}
-                  onClick={() => void downloadAttachment(account, message, att)}
-                  className="group flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-[12.5px] hover:bg-hover"
-                >
-                  <Paperclip className="h-3.5 w-3.5 text-subtle" />
-                  <span className="max-w-[200px] truncate font-medium">{att.filename}</span>
-                  <span className="text-subtle">{formatBytes(att.size)}</span>
-                  <Download className="h-3.5 w-3.5 text-subtle opacity-0 group-hover:opacity-100" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {reduceMotion ? expanded && body : <AnimatePresence>{expanded && <GrowBody key="body">{body}</GrowBody>}</AnimatePresence>}
     </article>
   );
 }
@@ -104,7 +124,11 @@ function EmptyReader() {
     <div className="flex h-full flex-col items-center justify-center gap-4 text-subtle">
       <Inbox className="h-10 w-10 opacity-30" strokeWidth={1.3} />
       <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 text-xs">
-        <span className="flex gap-1"><Kbd>J</Kbd><Kbd>K</Kbd></span> Navigate
+        <span className="flex gap-1">
+          <Kbd>K</Kbd>
+          <Kbd>J</Kbd>
+        </span>{' '}
+        Navigate
         <Kbd>E</Kbd> Archive
         <Kbd>R</Kbd> Reply
         <Kbd>C</Kbd> Compose
@@ -114,8 +138,9 @@ function EmptyReader() {
   );
 }
 
-export function Reader() {
-  const thread = useSelectedThread();
+// `threadId` pins the content, e.g. so an exiting Focus card keeps showing its own thread.
+export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
+  const thread = useSelectedThread(pinnedId);
   const threadId = thread?.id;
   const messages = useLiveQuery(
     () => (threadId ? db.messages.where('threadId').equals(threadId).sortBy('date') : Promise.resolve([] as Message[])),
@@ -170,7 +195,7 @@ export function Reader() {
           {thread.unread ? <MailOpen /> : <Mail />}
         </IconButton>
         <IconButton label={thread.starred ? 'Unstar' : 'Star'} shortcut="S" onClick={() => toggleStar(thread)}>
-          <Star className={cn(thread.starred && 'fill-amber-400 text-amber-400')} />
+          <StarIcon key={thread.id} starred={thread.starred} />
         </IconButton>
         <div className="mx-1.5 h-4 w-px bg-border" />
         <IconButton label="Reply" shortcut="R" onClick={() => openReply(thread, 'reply')}>
@@ -189,10 +214,11 @@ export function Reader() {
         <AnimatePresence mode="wait">
           <motion.div
             key={thread.id}
+            data-thread-id={thread.id}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            transition={fade(0.26)}
             className="mx-auto max-w-3xl space-y-4 px-8 py-8"
           >
             <div>

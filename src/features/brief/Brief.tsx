@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { MOTION } from '@/lib/motion';
 import { useEffect, useMemo, useState } from 'react';
 import { briefDigest } from '@/ai/anthropic';
 import { Avatar, Button, IconButton, Spinner } from '@/components/ui';
@@ -56,21 +57,26 @@ function Row({ thread, me }: { thread: Thread; me: Set<string> }) {
         </div>
         <div className="truncate text-[12px] text-muted">{thread.snippet}</div>
       </div>
-      <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-subtle group-hover:hidden">
-        {thread.hasAttachments && <Paperclip className="h-3 w-3" />}
-        {thread.unread && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
-        {formatListDate(thread.date)}
-      </span>
-      <div className="hidden shrink-0 items-center group-hover:flex" onClick={(e) => e.stopPropagation()}>
-        <IconButton label="Archive" className="h-7 w-7" onClick={() => void moveToLane(thread, 'done')}>
-          <Archive />
-        </IconButton>
-        <IconButton label="To reply" className="h-7 w-7" onClick={() => void moveToLane(thread, 'reply')}>
-          <MessageSquareReply />
-        </IconButton>
-        <IconButton label="Waiting on" className="h-7 w-7" onClick={() => void moveToLane(thread, 'waiting')}>
-          <Clock />
-        </IconButton>
+      <div className="grid shrink-0 justify-items-end">
+        <span className="flex items-center gap-1.5 self-center text-[11px] text-subtle transition-opacity [grid-area:1/1] group-focus-within:opacity-0 group-hover:opacity-0">
+          {thread.hasAttachments && <Paperclip className="h-3 w-3" />}
+          {thread.unread && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
+          {formatListDate(thread.date)}
+        </span>
+        <div
+          className="pointer-events-none flex translate-x-1 items-center opacity-0 transition [grid-area:1/1] group-focus-within:pointer-events-auto group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <IconButton label="Archive" className="h-7 w-7" onClick={() => void moveToLane(thread, 'done')}>
+            <Archive />
+          </IconButton>
+          <IconButton label="To reply" className="h-7 w-7" onClick={() => void moveToLane(thread, 'reply')}>
+            <MessageSquareReply />
+          </IconButton>
+          <IconButton label="Waiting on" className="h-7 w-7" onClick={() => void moveToLane(thread, 'waiting')}>
+            <Clock />
+          </IconButton>
+        </div>
       </div>
     </div>
   );
@@ -204,7 +210,7 @@ export function Brief() {
                 key={s.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.04 * i }}
+                transition={{ ...MOTION.sheet, delay: 0.04 * i }}
                 className={cn(
                   'rounded-2xl border border-[var(--glass-border)] bg-[var(--column)] p-2',
                   (s.id === 'reply' || s.id === 'people') && 'md:col-span-2',

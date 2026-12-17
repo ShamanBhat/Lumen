@@ -7,7 +7,7 @@ import { providerFor, type MailProvider } from '@/providers';
 import { toast, useUI, type View } from '@/store/ui';
 import { flushOutbox } from './outbox';
 
-const nextKey = (folderId: string) => `next:${folderId}`;
+export const nextKey = (folderId: string) => `next:${folderId}`;
 
 const lastErrorAt = new Map<string, number>();
 
