@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { db } from '@/db';
+import { MOTION } from '@/lib/motion';
 import type { Account, Folder, Thread } from '@/lib/types';
 import { isHexColor, readableOn } from '@/lib/themes';
 import { matchesThread } from '@/lib/utils';
@@ -89,13 +90,26 @@ export function useApplyTheme() {
     };
     const prev = applied.current;
     applied.current = { dark, palette };
-    // Cross-fade mode/palette switches; first paint and live accent picking apply instantly.
+    // Fade mode/palette switches; first paint and live accent picking apply instantly.
     const fade = !!prev && (prev.dark !== dark || prev.palette !== palette);
-    if (fade && 'startViewTransition' in document && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      document.startViewTransition(apply);
-    } else {
+    if (!fade || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       apply();
+      return;
     }
+    root.style.setProperty('--wallpaper-prev', getComputedStyle(document.body).backgroundImage);
+    // Reflow so a switch made mid-fade restarts the wallpaper animation.
+    void root.offsetWidth;
+    root.classList.add('theme-fade');
+    apply();
+    const end = () => {
+      root.classList.remove('theme-fade');
+      root.style.removeProperty('--wallpaper-prev');
+    };
+    const timer = setTimeout(end, MOTION.snappy.duration * 1000 + 80);
+    return () => {
+      clearTimeout(timer);
+      end();
+    };
   }, [dark, palette, accent]);
 }
 

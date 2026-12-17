@@ -263,6 +263,8 @@ body,
 
 body {
   margin: 0;
+  /* Lets the theme-fade wallpaper layer (z-index:-1) sit above this background but below content. */
+  isolation: isolate;
   background: var(--wallpaper);
   background-attachment: fixed;
   color: var(--fg);
@@ -309,10 +311,23 @@ textarea,
   .anim-dialog[data-state='closed'] {
     animation: lumen-dialog-out var(--motion-exit) var(--motion-ease) forwards;
   }
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation-duration: var(--motion-snappy);
-    animation-timing-function: var(--motion-ease);
+  /* Theme switches fade the live DOM (not a view-transition snapshot) so .glass keeps its backdrop blur. */
+  .theme-fade,
+  .theme-fade *,
+  .theme-fade *::before,
+  .theme-fade *::after {
+    transition-property: color, background-color, border-color, fill, stroke, box-shadow, outline-color !important;
+    transition-duration: var(--motion-snappy) !important;
+    transition-timing-function: var(--motion-ease) !important;
+  }
+  .theme-fade body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--wallpaper-prev);
+    animation: lumen-fade-out var(--motion-snappy) var(--motion-ease) forwards;
   }
   /* Sidebar width glides on layout switch; panels that just mounted size instantly, and dragging stays 1:1. */
   [data-panel-id='sidebar'] {
