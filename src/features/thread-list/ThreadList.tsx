@@ -38,6 +38,7 @@ function ThreadRow({
 }) {
   return (
     <div
+      data-thread-id={thread.id}
       onClick={onSelect}
       className={cn(
         'group relative mx-2 flex h-[86px] cursor-default flex-col justify-center gap-0.5 rounded-lg px-3 transition-colors',
@@ -237,7 +238,7 @@ export function ThreadList() {
                 <div
                   key={t.id}
                   style={{ position: 'absolute', top: 0, left: 0, right: 0, height: item.size, transform: `translateY(${item.start}px)` }}
-                  className="py-[3px]"
+                  className="virtual-row py-[3px]"
                 >
                   <motion.div
                     initial={entering ? { opacity: 0, y: 10 } : false}

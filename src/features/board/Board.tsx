@@ -109,6 +109,7 @@ function Card({
       layoutId={dropped ? undefined : thread.id}
       transition={MOTION.snappy}
       ref={setNodeRef}
+      data-thread-id={thread.id}
       {...attributes}
       {...listeners}
       onClick={onOpen}

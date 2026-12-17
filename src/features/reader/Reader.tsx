@@ -222,6 +222,7 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
         <AnimatePresence mode="wait">
           <motion.div
             key={thread.id}
+            data-thread-id={thread.id}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}

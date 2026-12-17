@@ -336,6 +336,13 @@ textarea,
   [data-panel-group]:has(> [data-resize-handle-state='drag']) > [data-panel] {
     transition: none;
   }
+  /* Rows below a removed thread glide up into the gap. */
+  .virtual-row {
+    transition: transform var(--motion-snappy) var(--motion-ease);
+  }
+  [data-dusting] .virtual-row {
+    transition-delay: 650ms;
+  }
 }
 
 @keyframes lumen-fade-in {
