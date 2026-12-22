@@ -94,7 +94,7 @@ Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multip
 | `brief`                 | Daily brief sections, bulk archive, optional AI digest                                                                                                                   |
 | `composer`              | TipTap v2 editor, `/` menu, attachments, reply/forward drafts, address autocomplete (`lib/contacts.ts`, ranked from cached thread participants by frequency and recency) |
 | `command-palette`       | cmdk palette for navigation and actions                                                                                                                                  |
-| `settings`              | Accounts, appearance (theme, palette, accent, layout), AI provider, shortcuts; `AiSetupDialog` (first AI use)                                                                            |
+| `settings`              | Accounts, appearance (theme, palette, accent, layout), AI provider, shortcuts; `AiSetupDialog` (first AI use)                                                            |
 | `onboarding`            | First run: sign in or explore demo mail                                                                                                                                  |
 
 `App.tsx` renders the sidebar and the active layout in one `react-resizable-panels` group. `layout` is what's showing; `homeLayout` (persisted) is the user's chosen default. `V` toggles between `homeLayout` and Classic.

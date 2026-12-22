@@ -87,7 +87,8 @@ function DeckCard({
   };
 
   const onDragEnd = (_: unknown, { offset, velocity }: PanInfo) => {
-    const delta = offset.x < -SWIPE_PX || velocity.x < -SWIPE_VELOCITY ? 1 : offset.x > SWIPE_PX || velocity.x > SWIPE_VELOCITY ? -1 : 0;
+    const delta =
+      offset.x < -SWIPE_PX || velocity.x < -SWIPE_VELOCITY ? 1 : offset.x > SWIPE_PX || velocity.x > SWIPE_VELOCITY ? -1 : 0;
     if (!delta || !onSwipe(delta)) animate(x, 0, RELEASE);
   };
 
@@ -284,7 +285,9 @@ export function Focus() {
               {celebrate.current && <Burst radius={56} tone="accent" size="lg" />}
             </motion.span>
             <h2 className="text-2xl font-bold tracking-tight">Inbox zero</h2>
-            <p className="max-w-sm text-[14px] text-muted">Everything has been triaged. Take a breath, or check what's waiting on the board.</p>
+            <p className="max-w-sm text-[14px] text-muted">
+              Everything has been triaged. Take a breath, or check what's waiting on the board.
+            </p>
             <button
               onClick={() => setLayout('board')}
               className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-elevated px-3 py-1.5 text-[13px] font-medium transition hover:bg-hover active:scale-[0.98]"
@@ -294,7 +297,13 @@ export function Focus() {
           </motion.div>
         ) : (
           <div className="mx-auto flex h-full max-w-[62.5rem] items-center gap-4">
-            <button className={navButton} onClick={() => step(-1)} disabled={index <= 0} title="Previous (J / ←)" aria-label="Previous">
+            <button
+              className={navButton}
+              onClick={() => step(-1)}
+              disabled={index <= 0}
+              title="Previous (J / ←)"
+              aria-label="Previous"
+            >
               <ChevronLeft className="h-5 w-5" />
             </button>
             <div ref={deckRef} className="relative h-full flex-1">

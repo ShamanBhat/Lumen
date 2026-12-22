@@ -37,8 +37,12 @@ describe('briefSection', () => {
   });
 
   it('splits automated mail into updates and newsletters', () => {
-    expect(briefSection(thread({ participants: [{ email: 'digest@linear.app' }], subject: 'Weekly digest' }), me)).toBe('newsletters');
-    expect(briefSection(thread({ participants: [{ email: 'aws-billing@amazon.com' }], subject: 'Your bill' }), me)).toBe('updates');
+    expect(briefSection(thread({ participants: [{ email: 'digest@linear.app' }], subject: 'Weekly digest' }), me)).toBe(
+      'newsletters',
+    );
+    expect(briefSection(thread({ participants: [{ email: 'aws-billing@amazon.com' }], subject: 'Your bill' }), me)).toBe(
+      'updates',
+    );
   });
 
   it('keeps people mail in the people section', () => {

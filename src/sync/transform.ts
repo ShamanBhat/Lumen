@@ -1,11 +1,7 @@
 import type { FolderRole, Thread, ThreadAction } from '@/lib/types';
 
 /** Local, optimistic result of applying an action to a thread. */
-export function transformThread(
-  t: Thread,
-  action: ThreadAction,
-  folderFor: (role: FolderRole) => string | undefined,
-): Thread {
+export function transformThread(t: Thread, action: ThreadAction, folderFor: (role: FolderRole) => string | undefined): Thread {
   const keys = new Set(t.folderKeys);
   const add = (id?: string) => id && keys.add(id);
   const del = (id?: string) => id && keys.delete(id);

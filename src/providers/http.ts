@@ -24,7 +24,7 @@ export async function request<T>(getToken: TokenGetter, url: string, init: Reque
     let message = `${res.status} ${res.statusText}`;
     try {
       const body = (await res.json()) as { error?: { message?: string } | string; error_description?: string };
-      message = (typeof body.error === 'object' ? body.error.message : body.error_description ?? body.error) ?? message;
+      message = (typeof body.error === 'object' ? body.error.message : (body.error_description ?? body.error)) ?? message;
     } catch {
       /* body wasn't JSON */
     }
@@ -37,8 +37,6 @@ export async function request<T>(getToken: TokenGetter, url: string, init: Reque
 /** Errors worth retrying later (offline, throttled, server hiccup, or waiting on re-auth). */
 export function isTransient(e: unknown): boolean {
   return (
-    e instanceof TypeError ||
-    e instanceof AuthRequiredError ||
-    (e instanceof HttpError && (e.status === 429 || e.status >= 500))
+    e instanceof TypeError || e instanceof AuthRequiredError || (e instanceof HttpError && (e.status === 429 || e.status >= 500))
   );
 }

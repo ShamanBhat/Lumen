@@ -15,16 +15,7 @@ export interface Account {
   demo?: boolean;
 }
 
-export type FolderRole =
-  | 'inbox'
-  | 'starred'
-  | 'important'
-  | 'drafts'
-  | 'sent'
-  | 'archive'
-  | 'spam'
-  | 'trash'
-  | 'custom';
+export type FolderRole = 'inbox' | 'starred' | 'important' | 'drafts' | 'sent' | 'archive' | 'spam' | 'trash' | 'custom';
 
 export interface Folder {
   /** `${accountId}:${remoteId}` */
@@ -106,11 +97,4 @@ export interface Draft {
   replyTo?: ReplyRef;
 }
 
-export type ThreadAction =
-  | 'archive'
-  | 'trash'
-  | 'moveToInbox'
-  | 'markRead'
-  | 'markUnread'
-  | 'star'
-  | 'unstar';
+export type ThreadAction = 'archive' | 'trash' | 'moveToInbox' | 'markRead' | 'markUnread' | 'star' | 'unstar';

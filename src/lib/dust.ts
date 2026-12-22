@@ -26,7 +26,8 @@ function speckMasks(width: number, height: number) {
   const h = Math.max(1, Math.ceil(height / cell));
   const owner = new Uint8Array(w * h);
   for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) owner[y * w + x] = Math.min(LAYERS - 1, Math.floor(((x / w) * 0.6 + Math.random() * 0.4) * LAYERS));
+    for (let x = 0; x < w; x++)
+      owner[y * w + x] = Math.min(LAYERS - 1, Math.floor(((x / w) * 0.6 + Math.random() * 0.4) * LAYERS));
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -83,7 +84,10 @@ export function dustOut(threadId: string) {
     // Cloned iframes reload, so skip their reveal animation to show the body as it was.
     clone.querySelectorAll('iframe[srcdoc]').forEach((f) => {
       const doc = f.getAttribute('srcdoc') ?? '';
-      f.setAttribute('srcdoc', doc.replace('</head>', '<style>*{animation:none!important;transition:none!important}</style></head>'));
+      f.setAttribute(
+        'srcdoc',
+        doc.replace('</head>', '<style>*{animation:none!important;transition:none!important}</style></head>'),
+      );
     });
     Object.assign(clone.style, {
       position: 'absolute',

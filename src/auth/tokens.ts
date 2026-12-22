@@ -14,7 +14,10 @@ export async function storeTokens(accountId: string, tokens: TokenSet) {
   cache.set(accountId, tokens);
   if (tokens.refreshToken) await platform.secureSet(refreshKey(accountId), tokens.refreshToken);
   if (platform.kind === 'web') {
-    await platform.secureSet(accessKey(accountId), JSON.stringify({ accessToken: tokens.accessToken, expiresAt: tokens.expiresAt }));
+    await platform.secureSet(
+      accessKey(accountId),
+      JSON.stringify({ accessToken: tokens.accessToken, expiresAt: tokens.expiresAt }),
+    );
   }
 }
 

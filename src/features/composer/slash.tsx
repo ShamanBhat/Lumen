@@ -1,17 +1,7 @@
 import { Extension, type Editor, type Range } from '@tiptap/core';
 import { ReactRenderer } from '@tiptap/react';
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion';
-import {
-  Code,
-  Heading1,
-  Heading2,
-  List,
-  ListOrdered,
-  Minus,
-  Quote,
-  Type,
-  type LucideIcon,
-} from 'lucide-react';
+import { Code, Heading1, Heading2, List, ListOrdered, Minus, Quote, Type, type LucideIcon } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -24,13 +14,43 @@ interface SlashItem {
 
 const ITEMS: SlashItem[] = [
   { title: 'Text', hint: 'Plain paragraph', icon: Type, run: (e, r) => e.chain().focus().deleteRange(r).setParagraph().run() },
-  { title: 'Heading 1', hint: 'Large section heading', icon: Heading1, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 1 }).run() },
-  { title: 'Heading 2', hint: 'Medium section heading', icon: Heading2, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 2 }).run() },
-  { title: 'Bulleted list', hint: 'Simple bullet list', icon: List, run: (e, r) => e.chain().focus().deleteRange(r).toggleBulletList().run() },
-  { title: 'Numbered list', hint: 'List with numbering', icon: ListOrdered, run: (e, r) => e.chain().focus().deleteRange(r).toggleOrderedList().run() },
-  { title: 'Quote', hint: 'Capture a quote', icon: Quote, run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run() },
+  {
+    title: 'Heading 1',
+    hint: 'Large section heading',
+    icon: Heading1,
+    run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 1 }).run(),
+  },
+  {
+    title: 'Heading 2',
+    hint: 'Medium section heading',
+    icon: Heading2,
+    run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 2 }).run(),
+  },
+  {
+    title: 'Bulleted list',
+    hint: 'Simple bullet list',
+    icon: List,
+    run: (e, r) => e.chain().focus().deleteRange(r).toggleBulletList().run(),
+  },
+  {
+    title: 'Numbered list',
+    hint: 'List with numbering',
+    icon: ListOrdered,
+    run: (e, r) => e.chain().focus().deleteRange(r).toggleOrderedList().run(),
+  },
+  {
+    title: 'Quote',
+    hint: 'Capture a quote',
+    icon: Quote,
+    run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run(),
+  },
   { title: 'Code', hint: 'Code block', icon: Code, run: (e, r) => e.chain().focus().deleteRange(r).toggleCodeBlock().run() },
-  { title: 'Divider', hint: 'Visual separator', icon: Minus, run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
+  {
+    title: 'Divider',
+    hint: 'Visual separator',
+    icon: Minus,
+    run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run(),
+  },
 ];
 
 interface MenuHandle {
