@@ -133,6 +133,9 @@ function MessageCard({
 }
 
 function EmptyReader() {
+  const view = useUI((s) => s.view);
+  const trashIds = useTrashIds();
+  const inTrash = view.kind === 'folder' && trashIds.has(view.folderId);
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 text-subtle">
       <Inbox className="h-10 w-10 opacity-30" strokeWidth={1.3} />
@@ -142,7 +145,12 @@ function EmptyReader() {
           <Kbd>J</Kbd>
         </span>{' '}
         Navigate
-        <Kbd>E</Kbd> Archive
+        <Kbd>E</Kbd> {inTrash ? 'Move to Inbox' : 'Archive'}
+        {inTrash && (
+          <>
+            <Kbd>#</Kbd> Delete forever
+          </>
+        )}
         <Kbd>R</Kbd> Reply
         <Kbd>C</Kbd> Compose
         <Kbd>/</Kbd> Search

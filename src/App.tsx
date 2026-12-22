@@ -2,6 +2,8 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useEffect, type ReactNode } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { getApiKey } from '@/ai/anthropic';
+import { listOllamaModels } from '@/ai/ollama';
+import { refreshLocalStatus } from '@/ai/webllm';
 import { SkyOrb } from '@/components/SkyOrb';
 import { Toaster } from '@/components/Toaster';
 import { Board } from '@/features/board/Board';
@@ -14,6 +16,7 @@ import { Focus } from '@/features/focus/Focus';
 import { Onboarding } from '@/features/onboarding/Onboarding';
 import { PurgeDialog } from '@/features/reader/PurgeDialog';
 import { Reader } from '@/features/reader/Reader';
+import { AiSetupDialog } from '@/features/settings/AiSetupDialog';
 import { Settings } from '@/features/settings/Settings';
 import { Sidebar } from '@/features/sidebar/Sidebar';
 import { ThreadList } from '@/features/thread-list/ThreadList';
@@ -58,6 +61,13 @@ export default function App() {
     getApiKey()
       .then((k) => useUI.getState().setHasAiKey(!!k))
       .catch(() => undefined);
+    const provider = useUI.getState().aiProvider;
+    if (provider === 'local') void refreshLocalStatus();
+    if (provider === 'ollama') {
+      listOllamaModels()
+        .then((names) => useUI.getState().setOllama({ ok: names.length > 0 }))
+        .catch(() => useUI.getState().setOllama({ ok: false }));
+    }
   }, []);
 
   if (accounts === undefined) return null;
@@ -130,6 +140,7 @@ export default function App() {
       <Composer />
       <Settings />
       <PurgeDialog />
+      <AiSetupDialog />
       <Toaster />
     </MotionConfig>
   );

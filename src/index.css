@@ -555,9 +555,27 @@ textarea,
 }
 
 /* Animated gradient ring for AI surfaces */
+@property --ai-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 120deg;
+}
+
 .ai-ring {
   background:
     linear-gradient(var(--elevated), var(--elevated)) padding-box,
-    linear-gradient(120deg, #7c5cff, #2383e2, #ff7ab6, #f7b32b) border-box;
+    conic-gradient(from var(--ai-angle), #7c5cff, #2383e2, #ff7ab6, #f7b32b, #7c5cff) border-box;
   border: 1px solid transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ai-ring {
+    animation: ai-ring-spin 8s linear infinite;
+  }
+}
+
+@keyframes ai-ring-spin {
+  to {
+    --ai-angle: 480deg;
+  }
 }

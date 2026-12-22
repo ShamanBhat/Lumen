@@ -1,6 +1,6 @@
 import { MessageSquareReply, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { suggestReplies, summarizeThread } from '@/ai/anthropic';
+import { ensureAi, suggestReplies, summarizeThread, tidyBullets } from '@/ai';
 import { Spinner } from '@/components/ui';
 import { openReply } from '@/features/composer/replies';
 import type { Account, Message, Thread } from '@/lib/types';
@@ -10,8 +10,7 @@ import { useUI } from '@/store/ui';
 type Status = 'idle' | 'loading' | 'done' | 'error';
 
 export function AiPanel({ thread, messages, account }: { thread: Thread; messages: Message[]; account?: Account }) {
-  const hasKey = useUI((s) => s.hasAiKey);
-  const openSettings = useUI((s) => s.openSettings);
+  const modelLoading = useUI((s) => s.aiProvider === 'local' && s.localAi.status === 'loading');
   const [summary, setSummary] = useState('');
   const [summaryStatus, setSummaryStatus] = useState<Status>('idle');
   const [replies, setReplies] = useState<string[]>([]);
@@ -26,11 +25,7 @@ export function AiPanel({ thread, messages, account }: { thread: Thread; message
     setError('');
   }, [thread.id]);
 
-  const guard = () => {
-    if (hasKey) return true;
-    openSettings('ai');
-    return false;
-  };
+  const guard = ensureAi;
 
   const summarize = async () => {
     if (!guard() || !messages.length) return;
@@ -66,11 +61,19 @@ export function AiPanel({ thread, messages, account }: { thread: Thread; message
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
         <button className={chip} onClick={summarize} disabled={summaryStatus === 'loading'}>
-          {summaryStatus === 'loading' ? <Spinner className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5 text-violet-500" />}
+          {summaryStatus === 'loading' ? (
+            <Spinner className="h-3.5 w-3.5" />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5 text-violet-500" />
+          )}
           Summarize
         </button>
         <button className={chip} onClick={suggest} disabled={replyStatus === 'loading'}>
-          {replyStatus === 'loading' ? <Spinner className="h-3.5 w-3.5" /> : <MessageSquareReply className="h-3.5 w-3.5 text-sky-500" />}
+          {replyStatus === 'loading' ? (
+            <Spinner className="h-3.5 w-3.5" />
+          ) : (
+            <MessageSquareReply className="h-3.5 w-3.5 text-sky-500" />
+          )}
           Suggest replies
         </button>
       </div>
@@ -81,7 +84,7 @@ export function AiPanel({ thread, messages, account }: { thread: Thread; message
             <Sparkles className="h-3 w-3" /> Summary
           </div>
           <div className={cn('whitespace-pre-wrap', summaryStatus === 'loading' && !summary && 'animate-pulse text-subtle')}>
-            {summary || 'Reading the thread…'}
+            {tidyBullets(summary) || (modelLoading ? 'Loading the on-device model…' : 'Reading the thread…')}
           </div>
         </div>
       )}

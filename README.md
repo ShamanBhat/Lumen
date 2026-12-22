@@ -10,7 +10,7 @@ A modern email client for **Gmail** and **Outlook**, inspired by Notion and Appl
 - **Gmail + Outlook**, multiple accounts, unified inbox.
 - **Keyboard-first**: command palette (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>), Gmail-style shortcuts, `1`–`5` to move cards between lanes. See [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
 - **Optimistic and offline-tolerant**: actions apply instantly, queue in an outbox with retries, and offer Undo. Conversations in Trash can be moved back to the Inbox or deleted forever.
-- **AI, bring your own key** (Anthropic): thread summaries, suggested replies, board auto-sort and a daily digest. Optional; heuristics are used without a key.
+- **AI, your choice of engine**: thread summaries, suggested replies, writing help, board auto-sort and a daily digest. Run a small model **on this device** (WebGPU, downloaded once), use **Ollama** on your computer, or bring your own **Anthropic** key. Optional; heuristics are used without AI.
 - **Rich composer**: TipTap editor with a `/` command menu, attachments and address autocomplete from your recent correspondents.
 - **Smart quick actions** in the reader: copy one-time codes, track UPS/USPS/FedEx/DHL parcels, add invites to your calendar (`.ics`), call phone numbers and unsubscribe from newsletters.
 - **Themes**: light/dark/system × seven palettes (Aurora, Daylight, Ocean, Sunset, Forest, Graphite, Neon) with custom accents, on a glass-and-gradient design. Daylight is dynamic: the sky, accent, light/dark mode and a sun or moon drifting across the screen follow your local sunrise and sunset. Three list densities.
@@ -67,7 +67,7 @@ On desktop, sign-in uses a loopback redirect in the system browser, refresh toke
 ```
 src/
   App.tsx            Layout shell (sidebar + active layout)
-  ai/                Anthropic client (streaming)
+  ai/                AI prompts + providers (Anthropic, on-device WebLLM, Ollama)
   auth/              OAuth (PKCE), token cache/refresh, accounts
   components/        Shared UI primitives and toasts
   db/                Dexie (IndexedDB) schema
@@ -96,6 +96,8 @@ A deeper walkthrough is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - **Web + Google**: the browser flow can't receive a refresh token, so Google accounts need "Reconnect" about every hour. The desktop app doesn't have this limit.
 - Web tokens and the AI key are kept per browser session (`sessionStorage`).
+- On-device AI needs WebGPU (recent Chrome/Edge, Safari 26, the Windows desktop app) and a one-time model download (0.8–2 GB). Small models give simpler answers than Claude.
+- Ollama only accepts requests from allowed origins: set `OLLAMA_ORIGINS` to the app's origin (e.g. `http://tauri.localhost` for the Windows desktop app) if connecting fails.
 - Sync polls every 60 s and on focus/online; no Gmail `history` / Graph `delta` sync or push notifications yet.
 - Board lanes are stored locally and don't sync across devices.
 - Outlook attachments are limited to 3 MB per message; total attachments are capped at 20 MB. Forwarding doesn't include the original attachments.

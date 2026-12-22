@@ -13,14 +13,14 @@ import {
 import { motion } from 'motion/react';
 import { MOTION } from '@/lib/motion';
 import { useEffect, useMemo, useState } from 'react';
-import { briefDigest } from '@/ai/anthropic';
+import { AI_NAMES, briefDigest, tidyBullets } from '@/ai';
 import { Avatar, Button, IconButton, Spinner } from '@/components/ui';
 import { db } from '@/db';
 import { useBoard } from '@/features/board/useBoard';
 import { useAccounts } from '@/hooks/data';
 import type { Thread } from '@/lib/types';
 import { cn, displayName, errorMessage, formatListDate } from '@/lib/utils';
-import { toast, useUI } from '@/store/ui';
+import { toast, useAiReady, useUI } from '@/store/ui';
 import { moveToLane, type Lane } from '@/sync/lanes';
 import { briefSection, type BriefSection } from '@/sync/triage';
 
@@ -98,8 +98,9 @@ async function archiveAll(threads: Thread[], title: string) {
 }
 
 function AiBrief({ threads, name }: { threads: Thread[]; name: string }) {
-  const hasKey = useUI((s) => s.hasAiKey);
-  const openSettings = useUI((s) => s.openSettings);
+  const ready = useAiReady();
+  const provider = useUI((s) => s.aiProvider);
+  const setAiSetupOpen = useUI((s) => s.setAiSetupOpen);
   const [text, setText] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'done'>('idle');
 
@@ -119,11 +120,11 @@ function AiBrief({ threads, name }: { threads: Thread[]; name: string }) {
     }
   };
 
-  if (!hasKey) {
+  if (!ready) {
     return (
-      <button onClick={() => openSettings('ai')} className="flex items-center gap-2 text-[12.5px] text-subtle hover:text-muted">
+      <button onClick={() => setAiSetupOpen(true)} className="flex items-center gap-2 text-[12.5px] text-subtle hover:text-muted">
         <Sparkles className="h-3.5 w-3.5 text-violet-500" />
-        Add an Anthropic key in Settings for an AI summary of your day
+        Set up AI for a summary of your day
       </button>
     );
   }
@@ -133,6 +134,7 @@ function AiBrief({ threads, name }: { threads: Thread[]; name: string }) {
       <div className="flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-violet-500" />
         <span className="text-[13px] font-semibold">Today at a glance</span>
+        <span className="text-[11.5px] text-subtle">via {AI_NAMES[provider]}</span>
         <Button className="ml-auto" onClick={() => void run()} disabled={status === 'loading'}>
           {status === 'loading' ? <Spinner /> : <Sparkles />}
           {status === 'done' ? 'Regenerate' : 'Generate AI brief'}
@@ -140,7 +142,7 @@ function AiBrief({ threads, name }: { threads: Thread[]; name: string }) {
       </div>
       {(text || status === 'loading') && (
         <div className={cn('mt-3 whitespace-pre-wrap text-[13.5px] leading-relaxed', !text && 'animate-pulse text-subtle')}>
-          {text || 'Reading your inbox…'}
+          {tidyBullets(text) || 'Reading your inbox…'}
         </div>
       )}
     </div>
@@ -190,7 +192,10 @@ export function Brief() {
           </h1>
           <div className="flex flex-wrap gap-2">
             {stats.map((s) => (
-              <span key={s.label} className="rounded-full border border-[var(--glass-border)] bg-elevated px-3 py-1 text-[12.5px] shadow-xs">
+              <span
+                key={s.label}
+                className="rounded-full border border-[var(--glass-border)] bg-elevated px-3 py-1 text-[12.5px] shadow-xs"
+              >
                 <b className="tabular-nums">{s.value}</b> <span className="text-muted">{s.label}</span>
               </span>
             ))}
@@ -217,7 +222,10 @@ export function Brief() {
                 )}
               >
                 <div className="flex items-center gap-2 px-3 pb-1 pt-2">
-                  <span className="grid h-6 w-6 place-items-center rounded-lg" style={{ background: `${s.color}22`, color: s.color }}>
+                  <span
+                    className="grid h-6 w-6 place-items-center rounded-lg"
+                    style={{ background: `${s.color}22`, color: s.color }}
+                  >
                     <s.icon className="h-3.5 w-3.5" />
                   </span>
                   <span className="text-[14px] font-semibold">{s.title}</span>

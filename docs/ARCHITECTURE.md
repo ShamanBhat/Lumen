@@ -1,6 +1,6 @@
 # Architecture
 
-Lumen is a single React app that runs in the browser and inside a Tauri 2 desktop shell. There is no server: the client talks directly to the Gmail API, Microsoft Graph and (optionally) the Anthropic API, and keeps a local cache in IndexedDB.
+Lumen is a single React app that runs in the browser and inside a Tauri 2 desktop shell. There is no server: the client talks directly to the Gmail API, Microsoft Graph and (optionally) an AI provider (Anthropic, a local Ollama server, or an in-browser WebLLM model), and keeps a local cache in IndexedDB.
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
   Providers[providers: Gmail, Graph, Demo]
   Auth[auth: OAuth + tokens]
   Platform[platform: web or Tauri]
-  AI[ai: Anthropic]
+  AI[ai: Anthropic / WebLLM / Ollama]
 
   Layouts -- useLiveQuery --> DB
   Layouts --> Store
@@ -79,7 +79,7 @@ Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multip
 - `transform.ts`: pure optimistic thread transforms (archive, trash, star, read, move to inbox). Unit-tested.
 - `outbox.ts`: `applyThreadAction` writes the optimistic result and an outbox op in one transaction; `flushOutbox` replays ops in order, stops on transient errors (retried next tick) and gives up after 3 attempts with a toast. Actions that change the inbox unread state also adjust the inbox folder's `unread` count optimistically, then re-fetch the server counts once the outbox is empty. `queuePurge` (Delete forever, Trash only) removes the thread, its messages and lane locally and queues a `purge` op that calls `MailProvider.purge` (Gmail `threads.delete`, Graph per-message `DELETE`). Threads with pending ops are skipped by `upsertThreads` so a sync can't resurrect them.
 - `actions.ts`: user-level actions with **Undo** toasts.
-- `lanes.ts`: board lanes, `moveToLane`, `resolveLane` (a new unread message bounces Waiting/Done threads back to the inbox) and `autoSort` (Claude if a key is set, otherwise heuristics; never archives).
+- `lanes.ts`: board lanes, `moveToLane`, `resolveLane` (a new unread message bounces Waiting/Done threads back to the inbox) and `autoSort` (AI if a provider is ready, otherwise or on failure heuristics; never archives).
 - `triage.ts`: pure `heuristicLabel` / `briefSection` with no runtime imports, so it's unit-testable.
 
 ### `src/features/`: UI
@@ -94,18 +94,23 @@ Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multip
 | `brief`                 | Daily brief sections, bulk archive, optional AI digest                                                                                                                   |
 | `composer`              | TipTap v2 editor, `/` menu, attachments, reply/forward drafts, address autocomplete (`lib/contacts.ts`, ranked from cached thread participants by frequency and recency) |
 | `command-palette`       | cmdk palette for navigation and actions                                                                                                                                  |
-| `settings`              | Accounts, appearance (theme, palette, accent, layout), AI key, shortcuts                                                                                                 |
+| `settings`              | Accounts, appearance (theme, palette, accent, layout), AI provider, shortcuts; `AiSetupDialog` (first AI use)                                                                            |
 | `onboarding`            | First run: sign in or explore demo mail                                                                                                                                  |
 
 `App.tsx` renders the sidebar and the active layout in one `react-resizable-panels` group. `layout` is what's showing; `homeLayout` (persisted) is the user's chosen default. `V` toggles between `homeLayout` and Classic.
 
 ### `src/store/ui.ts`: UI state
 
-zustand v5. Persisted keys (`lumen-ui` in localStorage): `theme`, `palette`, `accent`, `aiModel`, `layout`, `homeLayout`, `density`, `boardSplit`. Everything else (selection, view, query, dialogs, toasts, `syncedAt`) is session state.
+zustand v5. Persisted keys (`lumen-ui` in localStorage): `theme`, `palette`, `accent`, `aiModel`, `aiProvider`, `localModel`, `ollamaUrl`, `ollamaModel`, `layout`, `homeLayout`, `density`, `boardSplit`. Everything else (selection, view, query, dialogs, toasts, `syncedAt`, `localAi`, `ollamaOk`) is session state.
 
-### `src/ai/anthropic.ts`
+### `src/ai/`
 
-Streaming Messages API client (SSE) for summaries, suggested replies, thread classification and the brief digest. The key comes from secure storage; output is rendered as plain text.
+- `index.ts`: the prompts and features (`summarizeThread`, `suggestReplies`, `improveWriting`, `briefDigest`, `classifyThreads`) plus `ensureAi()`, which opens the "Set up AI" dialog when the chosen provider isn't ready (`aiReady()` in the store). A private `stream()` dispatches on `aiProvider`; the email budget is smaller for local models.
+- `anthropic.ts`: Messages API client (SSE). The key comes from secure storage.
+- `webllm.ts` + `webllm.worker.ts`: `@mlc-ai/web-llm` in a Web Worker on WebGPU. The library is dynamically imported, so it stays out of the main bundle. `loadLocal()` reports download progress into `localAi`; weights are cached by the browser.
+- `ollama.ts`: `/api/chat` NDJSON streaming and `/api/tags`; only loopback URLs are accepted (`isLoopback`, tested).
+
+AI output is always rendered as plain text.
 
 ## Theming and motion
 

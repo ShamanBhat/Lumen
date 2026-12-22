@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { EASE, MOTION, shake } from '@/lib/motion';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { improveWriting } from '@/ai/anthropic';
+import { ensureAi, improveWriting } from '@/ai';
 import { Button, IconButton, Kbd, Spinner, modKey } from '@/components/ui';
 import { useAccounts, useContacts } from '@/hooks/data';
 import { bytesToB64 } from '@/lib/encoding';
@@ -252,7 +252,7 @@ function ComposerWindow({ initial }: { initial: ComposerState }) {
 
   const improve = async () => {
     if (!editor || editor.isEmpty) return;
-    if (!useUI.getState().hasAiKey) return useUI.getState().openSettings('ai');
+    if (!ensureAi()) return;
     setImproving(true);
     try {
       let out = '';

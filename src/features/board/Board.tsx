@@ -22,7 +22,8 @@ import { useAccounts, useViewSynced } from '@/hooks/data';
 import { EASE_CSS, fade, MOTION } from '@/lib/motion';
 import type { Account, Thread } from '@/lib/types';
 import { cn, displayName, formatListDate } from '@/lib/utils';
-import { useUI, type Density, type View } from '@/store/ui';
+import { useAiReady, useUI, type Density, type View } from '@/store/ui';
+import { AI_NAMES } from '@/ai';
 import { autoSort, LANES, moveToLane } from '@/sync/lanes';
 import { useBoard, type BoardData } from './useBoard';
 
@@ -315,13 +316,14 @@ export function Board() {
       setQuery: s.setQuery,
       openComposer: s.openComposer,
       setLayout: s.setLayout,
-      hasAiKey: s.hasAiKey,
+      aiProvider: s.aiProvider,
       density: s.density,
       boardSplit: s.boardSplit,
       setBoardSplit: s.setBoardSplit,
     })),
   );
   const synced = useViewSynced(INBOX_VIEW);
+  const aiReady = useAiReady();
   const [dragging, setDragging] = useState<Thread | null>(null);
   const [sorting, setSorting] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -416,7 +418,11 @@ export function Board() {
           <Button
             onClick={() => void runAutoSort()}
             disabled={sorting}
-            title={ui.hasAiKey ? 'Sort the inbox with Claude' : 'Sort with rules (add an Anthropic key for AI)'}
+            title={
+              aiReady
+                ? `Sort the inbox with ${AI_NAMES[ui.aiProvider]}`
+                : 'Sort with rules (set up AI in Settings for smarter sorting)'
+            }
           >
             <Sparkles className={cn('text-violet-500', sorting && 'animate-spin')} />
             {sorting ? 'Sorting…' : 'Auto-sort'}

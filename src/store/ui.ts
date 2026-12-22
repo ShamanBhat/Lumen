@@ -9,6 +9,14 @@ export type Layout = 'board' | 'classic' | 'focus' | 'chat' | 'brief';
 export type SettingsTab = 'accounts' | 'appearance' | 'ai' | 'shortcuts';
 export type Filters = { unread: boolean; starred: boolean; attachments: boolean };
 export type Density = 'compact' | 'comfortable' | 'roomy';
+export type AiProvider = 'claude' | 'local' | 'ollama';
+/** `none` = not downloaded; `cached` = downloaded but not loaded into memory. */
+export type LocalAiStatus = 'none' | 'cached' | 'loading' | 'ready' | 'error';
+export interface LocalAi {
+  status: LocalAiStatus;
+  progress: number;
+  text: string;
+}
 
 export interface Toast {
   id: string;
@@ -57,6 +65,13 @@ interface UIState {
   accent: string | null;
   aiModel: string;
   hasAiKey: boolean;
+  aiProvider: AiProvider;
+  localModel: string;
+  localAi: LocalAi;
+  ollamaUrl: string;
+  ollamaModel: string;
+  ollamaOk: boolean;
+  aiSetupOpen: boolean;
   density: Density;
   /** Board shows the reader docked beside the lanes instead of as a sheet. */
   boardSplit: boolean;
@@ -85,6 +100,11 @@ interface UIState {
   setAccent: (accent: string | null) => void;
   setAiModel: (model: string) => void;
   setHasAiKey: (has: boolean) => void;
+  setAiProvider: (provider: AiProvider) => void;
+  setLocalModel: (model: string) => void;
+  setLocalAi: (localAi: LocalAi) => void;
+  setOllama: (opts: { url?: string; model?: string; ok?: boolean }) => void;
+  setAiSetupOpen: (open: boolean) => void;
   setDensity: (density: Density) => void;
   setBoardSplit: (on: boolean) => void;
 }
@@ -115,6 +135,13 @@ export const useUI = create<UIState>()(
       accent: null,
       aiModel: 'claude-sonnet-4-5',
       hasAiKey: false,
+      aiProvider: 'claude',
+      localModel: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
+      localAi: { status: 'none', progress: 0, text: '' },
+      ollamaUrl: 'http://localhost:11434',
+      ollamaModel: 'llama3.2',
+      ollamaOk: false,
+      aiSetupOpen: false,
       density: 'comfortable',
       boardSplit: false,
 
@@ -156,6 +183,12 @@ export const useUI = create<UIState>()(
       setAccent: (accent) => set({ accent }),
       setAiModel: (aiModel) => set({ aiModel }),
       setHasAiKey: (hasAiKey) => set({ hasAiKey }),
+      setAiProvider: (aiProvider) => set({ aiProvider }),
+      setLocalModel: (localModel) => set({ localModel }),
+      setLocalAi: (localAi) => set({ localAi }),
+      setOllama: ({ url, model, ok }) =>
+        set((s) => ({ ollamaUrl: url ?? s.ollamaUrl, ollamaModel: model ?? s.ollamaModel, ollamaOk: ok ?? s.ollamaOk })),
+      setAiSetupOpen: (aiSetupOpen) => set({ aiSetupOpen }),
       setDensity: (density) => set({ density }),
       setBoardSplit: (boardSplit) => set({ boardSplit }),
     }),
@@ -166,6 +199,10 @@ export const useUI = create<UIState>()(
         palette: s.palette,
         accent: s.accent,
         aiModel: s.aiModel,
+        aiProvider: s.aiProvider,
+        localModel: s.localModel,
+        ollamaUrl: s.ollamaUrl,
+        ollamaModel: s.ollamaModel,
         layout: s.layout,
         homeLayout: s.homeLayout,
         density: s.density,
@@ -174,5 +211,20 @@ export const useUI = create<UIState>()(
     },
   ),
 );
+
+/** Whether an AI request can run without first asking the user to set something up. */
+export function aiReady(s: Pick<UIState, 'aiProvider' | 'hasAiKey' | 'localAi' | 'ollamaOk'>): boolean {
+  if (s.aiProvider === 'claude') return s.hasAiKey;
+  if (s.aiProvider === 'ollama') return s.ollamaOk;
+  return s.localAi.status !== 'none' && s.localAi.status !== 'error';
+}
+
+export const useAiReady = () => {
+  const aiProvider = useUI((s) => s.aiProvider);
+  const hasAiKey = useUI((s) => s.hasAiKey);
+  const localAi = useUI((s) => s.localAi);
+  const ollamaOk = useUI((s) => s.ollamaOk);
+  return aiReady({ aiProvider, hasAiKey, localAi, ollamaOk });
+};
 
 export const toast: UIState['toast'] = (message, opts) => useUI.getState().toast(message, opts);

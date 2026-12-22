@@ -19,14 +19,14 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - Theme lists live in `src/lib/themes.ts`. Settings previews render real tokens by putting `data-palette` and `data-mode` on the preview element. To add a theme: add it to `PALETTES` plus two CSS blocks (light and dark), and also give it a `--chrome` value for each mode.
 - Daylight palette is dynamic: `src/lib/sun.ts` (pure, tested) derives sunrise/sunset from the time zone + date; `useApplyTheme()` sets `data-sky` (`dawn|day|dusk|night`) and returns the sky for `SkyOrb` (portaled sun/moon on an arc behind the glass). Per-sky CSS uses `:where([data-sky=…])` so `[data-accent]` presets still win; the unscoped daylight block is the `day` sky. Daylight is a `dynamic` palette (own "Dynamic themes" section in Settings) and ignores the mode setting: `useIsDark()` returns dark while the moon is up.
 - Browser chrome tint: each palette/mode has a solid `--chrome` color, used as the `html` background-color (Safari 26+ samples this), and `useApplyTheme()` mirrors it into a single `<meta name="theme-color">` (older Safari, Chrome Android, PWAs). `index.html` ships media-scoped Aurora fallbacks for the first paint.
-- State: zustand v5 (`src/store/ui.ts`); persisted (`lumen-ui` in localStorage) keys: `theme`, `palette`, `accent`, `aiModel`, `layout`, `homeLayout`, `density` (`compact|comfortable|roomy`: ThreadList `ROW_HEIGHT` map + board card padding), `boardSplit` (Board docks `DockedReader` in a `board-reader` panel instead of `ReaderSheet`). `syncedAt` (not persisted) is set when `setSyncing(false)`; the sidebar footer shows "Synced 2 min ago".
+- State: zustand v5 (`src/store/ui.ts`); persisted (`lumen-ui` in localStorage) keys: `theme`, `palette`, `accent`, `aiModel`, `aiProvider` (`claude|local|ollama`), `localModel`, `ollamaUrl`, `ollamaModel`, `layout`, `homeLayout`, `density` (`compact|comfortable|roomy`: ThreadList `ROW_HEIGHT` map + board card padding), `boardSplit` (Board docks `DockedReader` in a `board-reader` panel instead of `ReaderSheet`). `syncedAt` (not persisted) is set when `setSyncing(false)`; the sidebar footer shows "Synced 2 min ago".
 - Loading: `.skeleton` shimmer placeholders in ThreadList/Board until `useViewSynced(view)` (meta `next:<folderId>`) is true.
 - Composer: `AddressField` autocompletes from `useContacts()` (`src/lib/contacts.ts`: `rankContacts`/`matchContacts`, tested); suggestions select via `onMouseDown` + `preventDefault` so blur doesn't commit first. Invalid input calls `shake()` from `motion.ts`; send plays the `FLY_OFF` exit (`flushSync` the `sent` flag before closing).
 - Reader quick actions: `src/lib/smart.ts` (pure, tested) detects codes, tracking numbers, events (`.ics` via `buildIcs`), phone numbers and unsubscribe links; `features/reader/QuickActions.tsx` renders chips above `MessageBody`, flattening HTML with an inert `DOMParser`.
 - Local cache: Dexie / IndexedDB (`src/db/index.ts`), read in React via `useLiveQuery`
 - UI libs: Radix Dialog, cmdk (command palette), tinykeys (shortcuts), @tanstack/react-virtual, react-resizable-panels, motion (`motion/react`), lucide-react, @dnd-kit/core (board drag & drop)
 - Composer: TipTap **v2** (pinned; v3 has breaking API changes) with a custom `/` slash-menu extension
-- AI: Anthropic Messages API (streaming SSE), bring-your-own-key
+- AI: `src/ai/index.ts` holds the prompts and dispatches on `aiProvider` to Anthropic Messages API (streaming SSE, bring-your-own-key), on-device WebLLM (`webllm.ts`, Web Worker + WebGPU, dynamically imported) or local Ollama (`ollama.ts`, loopback URLs only). Features call `ensureAi()`, which opens `AiSetupDialog` when `aiReady()` is false. Local models get a smaller email budget.
 - Tests: vitest **v3** (v2 bundles Vite 5 and breaks `vite.config.ts` types)
 - Path alias: `@/` → `src/`
 
@@ -127,7 +127,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - `applyThreadAction`: `archive` writes lane `done`; `moveToInbox` and `trash` delete the lane row.
 - `resolveLane()`: a newer unread message bounces `waiting` and `done` threads back to the inbox.
 - Ways to move a card: drag and drop (dnd-kit, 6px activation distance), keys `1`–`5`, or the lane bar in `ReaderSheet`. Every move offers Undo.
-- Auto-sort uses Claude (`classifyThreads`) when an AI key is set; otherwise it falls back to `heuristicLabel`. It never auto-archives.
+- Auto-sort uses AI (`classifyThreads`) when a provider is ready; otherwise, or if the model's output isn't valid JSON, it falls back to `heuristicLabel`. It never auto-archives.
 - Lane-change highlight: `Board` remembers each card's last-rendered lane (`lastLane` ref). When a card appears in a different lane, a lane-colored ring/tint overlay fades out on the card and the column count pill pulses (`FLASH_MS`). This covers every move source with no hooks in the sync code. It respects `useReducedMotion()`.
 - `V` toggles board/classic and `g b` opens the board. Sidebar folder clicks switch to the classic layout.
 
