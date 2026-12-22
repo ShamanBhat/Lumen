@@ -61,15 +61,15 @@ Provider-specific logic stays in this folder.
 
 Dexie database `lumen`:
 
-| Table | Key | Indexes | Notes |
-| --- | --- | --- | --- |
-| `accounts` | `id` | | |
-| `folders` | `id` | `accountId`, `role` | `role`: inbox, sent, trash, … |
-| `threads` | `id` | `accountId`, `date`, `*folderKeys` | `folderKeys` is multi-entry |
-| `messages` | `id` | `threadId`, `accountId` | |
-| `outbox` | `++id` | `accountId` | queued remote ops |
-| `meta` | `key` | | misc key/value |
-| `lanes` | `threadId` | `lane`, `accountId` | board lane; no row = inbox |
+| Table      | Key        | Indexes                            | Notes                         |
+| ---------- | ---------- | ---------------------------------- | ----------------------------- |
+| `accounts` | `id`       |                                    |                               |
+| `folders`  | `id`       | `accountId`, `role`                | `role`: inbox, sent, trash, … |
+| `threads`  | `id`       | `accountId`, `date`, `*folderKeys` | `folderKeys` is multi-entry   |
+| `messages` | `id`       | `threadId`, `accountId`            |                               |
+| `outbox`   | `++id`     | `accountId`                        | queued remote ops             |
+| `meta`     | `key`      |                                    | misc key/value                |
+| `lanes`    | `threadId` | `lane`, `accountId`                | board lane; no row = inbox    |
 
 Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multiple accounts share tables safely.
 
@@ -77,25 +77,25 @@ Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multip
 
 - `engine.ts`: folder sync with reconciliation and pagination (`syncFolder`, `syncAccount`, `loadMore`), thread bodies on demand (`loadThread`), server search (`remoteSearch`), and background polling (`startBackgroundSync`: every 60 s and on window focus/online). Graph partial threads are merged in `upsertThreads`.
 - `transform.ts`: pure optimistic thread transforms (archive, trash, star, read, move to inbox). Unit-tested.
-- `outbox.ts`: `applyThreadAction` writes the optimistic result and an outbox op in one transaction; `flushOutbox` replays ops in order, stops on transient errors (retried next tick) and gives up after 3 attempts with a toast. Actions that change the inbox unread state also adjust the inbox folder's `unread` count optimistically, then re-fetch the server counts once the outbox is empty.
+- `outbox.ts`: `applyThreadAction` writes the optimistic result and an outbox op in one transaction; `flushOutbox` replays ops in order, stops on transient errors (retried next tick) and gives up after 3 attempts with a toast. Actions that change the inbox unread state also adjust the inbox folder's `unread` count optimistically, then re-fetch the server counts once the outbox is empty. `queuePurge` (Delete forever, Trash only) removes the thread, its messages and lane locally and queues a `purge` op that calls `MailProvider.purge` (Gmail `threads.delete`, Graph per-message `DELETE`). Threads with pending ops are skipped by `upsertThreads` so a sync can't resurrect them.
 - `actions.ts`: user-level actions with **Undo** toasts.
 - `lanes.ts`: board lanes, `moveToLane`, `resolveLane` (a new unread message bounces Waiting/Done threads back to the inbox) and `autoSort` (Claude if a key is set, otherwise heuristics; never archives).
 - `triage.ts`: pure `heuristicLabel` / `briefSection` with no runtime imports, so it's unit-testable.
 
 ### `src/features/`: UI
 
-| Feature | Purpose |
-| --- | --- |
-| `sidebar` | Accounts, folders, labels, layout entry |
-| `thread-list`, `reader` | Classic layout list and reader; `MessageBody` renders email safely; `QuickActions` shows smart chips from `lib/smart.ts` |
-| `board` | Kanban lanes with drag and drop (dnd-kit), shared `ReaderSheet` slide-over, or `DockedReader` in a split pane (`boardSplit`) |
-| `focus` | One-at-a-time card deck over the board's inbox lane |
-| `chat` | Threads grouped by counterparty, plain-text bubbles, quick reply |
-| `brief` | Daily brief sections, bulk archive, optional AI digest |
-| `composer` | TipTap v2 editor, `/` menu, attachments, reply/forward drafts, address autocomplete (`lib/contacts.ts`, ranked from cached thread participants by frequency and recency) |
-| `command-palette` | cmdk palette for navigation and actions |
-| `settings` | Accounts, appearance (theme, palette, accent, layout), AI key, shortcuts |
-| `onboarding` | First run: sign in or explore demo mail |
+| Feature                 | Purpose                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sidebar`               | Accounts, folders, labels, layout entry                                                                                                                                  |
+| `thread-list`, `reader` | Classic layout list and reader; `MessageBody` renders email safely; `QuickActions` shows smart chips from `lib/smart.ts`                                                 |
+| `board`                 | Kanban lanes with drag and drop (dnd-kit), shared `ReaderSheet` slide-over, or `DockedReader` in a split pane (`boardSplit`)                                             |
+| `focus`                 | One-at-a-time card deck over the board's inbox lane                                                                                                                      |
+| `chat`                  | Threads grouped by counterparty, plain-text bubbles, quick reply                                                                                                         |
+| `brief`                 | Daily brief sections, bulk archive, optional AI digest                                                                                                                   |
+| `composer`              | TipTap v2 editor, `/` menu, attachments, reply/forward drafts, address autocomplete (`lib/contacts.ts`, ranked from cached thread participants by frequency and recency) |
+| `command-palette`       | cmdk palette for navigation and actions                                                                                                                                  |
+| `settings`              | Accounts, appearance (theme, palette, accent, layout), AI key, shortcuts                                                                                                 |
+| `onboarding`            | First run: sign in or explore demo mail                                                                                                                                  |
 
 `App.tsx` renders the sidebar and the active layout in one `react-resizable-panels` group. `layout` is what's showing; `homeLayout` (persisted) is the user's chosen default. `V` toggles between `homeLayout` and Classic.
 

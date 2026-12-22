@@ -1,9 +1,10 @@
+import { AuthRequiredError } from '@/auth/oauth';
 import { b64urlToB64, b64urlToBytes, toB64url, utf8ToB64 } from '@/lib/encoding';
 import { buildMime } from '@/lib/mime';
 import type { Account, AttachmentMeta, Draft, Folder, FolderRole, Message, Thread, ThreadAction } from '@/lib/types';
 import { decodeEntities, fkey, mapLimit, parseAddressList, uniq, uniqByLast } from '@/lib/utils';
-import { request, type TokenGetter } from './http';
-import type { MailProvider, ThreadPage } from './types';
+import { HttpError, request, type TokenGetter } from './http';
+import type { MailProvider, PurgeRef, ThreadPage } from './types';
 
 const BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
@@ -239,6 +240,19 @@ export class GmailProvider implements MailProvider {
     };
     const [addLabelIds, removeLabelIds] = changes[action];
     await this.post(`${path}/modify`, { addLabelIds, removeLabelIds });
+  }
+
+  async purge(ref: PurgeRef): Promise<void> {
+    try {
+      await request(this.getToken, `${BASE}/threads/${ref.remoteId}`, { method: 'DELETE' });
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) return;
+      // Accounts connected before the full-mail scope must reconnect to delete forever.
+      if (e instanceof HttpError && e.status === 403 && /insufficient/i.test(e.message)) {
+        throw new AuthRequiredError(this.account.id);
+      }
+      throw e;
+    }
   }
 
   async send(draft: Draft): Promise<void> {

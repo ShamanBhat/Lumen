@@ -30,6 +30,12 @@ export function useViewSynced(view: View): boolean | undefined {
   }, [folderId]);
 }
 
+/** Folder ids of every account's Trash. */
+export function useTrashIds(): Set<string> {
+  return useLiveQuery(async () => new Set(await db.folders.where('role').equals('trash').primaryKeys()), []) ?? NO_IDS;
+}
+const NO_IDS = new Set<string>();
+
 export function useStarredCount(): number {
   return (
     useLiveQuery(async () => {

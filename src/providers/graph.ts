@@ -1,8 +1,8 @@
 import { b64ToBytes } from '@/lib/encoding';
 import type { Account, Address, AttachmentMeta, Draft, Folder, FolderRole, Message, Thread, ThreadAction } from '@/lib/types';
 import { fkey, mapLimit, uniq, uniqByLast } from '@/lib/utils';
-import { request, type TokenGetter } from './http';
-import type { MailProvider, ThreadPage } from './types';
+import { HttpError, request, type TokenGetter } from './http';
+import type { MailProvider, PurgeRef, ThreadPage } from './types';
 
 const BASE = 'https://graph.microsoft.com/v1.0/me';
 const WELL_KNOWN: [string, FolderRole][] = [
@@ -226,6 +226,14 @@ export class GraphProvider implements MailProvider {
       case 'moveToInbox':
         return void (await move('inbox'));
     }
+  }
+
+  async purge(ref: PurgeRef): Promise<void> {
+    await mapLimit(ref.messageRemoteIds, 4, (id) =>
+      this.call(`/messages/${enc(id)}`, { method: 'DELETE' }).catch((e: unknown) => {
+        if (!(e instanceof HttpError && e.status === 404)) throw e;
+      }),
+    );
   }
 
   async send(d: Draft): Promise<void> {

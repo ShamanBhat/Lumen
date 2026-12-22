@@ -1,3 +1,4 @@
+import { AuthRequiredError } from '@/auth/oauth';
 import { db } from '@/db';
 import type { Draft, Thread, ThreadAction } from '@/lib/types';
 import { errorMessage } from '@/lib/utils';
@@ -20,7 +21,10 @@ export async function applyThreadAction(thread: Thread, action: ThreadAction) {
       await db.folders.update(inbox.id, { unread: Math.max(0, inbox.unread + unreadDelta) });
     }
     if (action === 'markRead' || action === 'markUnread') {
-      await db.messages.where('threadId').equals(thread.id).modify({ unread: action === 'markUnread' });
+      await db.messages
+        .where('threadId')
+        .equals(thread.id)
+        .modify({ unread: action === 'markUnread' });
     }
     if (action === 'archive') {
       await db.lanes.put({ threadId: thread.id, accountId: thread.accountId, lane: 'done', updatedAt: Date.now() });
@@ -44,8 +48,28 @@ export async function applyThreadAction(thread: Thread, action: ThreadAction) {
 async function refreshCounts(accountId: string) {
   const account = await db.accounts.get(accountId);
   if (!account || (await db.outbox.count()) > 0) return;
-  const folders = await providerFor(account).listFolders().catch(() => []);
+  const folders = await providerFor(account)
+    .listFolders()
+    .catch(() => []);
   await Promise.all(folders.map((f) => db.folders.update(f.id, { unread: f.unread })));
+}
+
+export async function queuePurge(thread: Thread) {
+  await db.transaction('rw', [db.threads, db.messages, db.outbox, db.lanes], async () => {
+    await db.threads.delete(thread.id);
+    await db.messages.where('threadId').equals(thread.id).delete();
+    await db.lanes.delete(thread.id);
+    await db.outbox.add({
+      kind: 'purge',
+      accountId: thread.accountId,
+      threadId: thread.id,
+      remoteId: thread.remoteId,
+      messageRemoteIds: thread.messageRemoteIds,
+      createdAt: Date.now(),
+      attempts: 0,
+    });
+  });
+  void flushOutbox();
 }
 
 export async function queueSend(draft: Draft) {
@@ -75,6 +99,8 @@ async function run() {
       if (op.kind === 'send') {
         await provider.send(op.draft);
         toast('Message sent');
+      } else if (op.kind === 'purge') {
+        await provider.purge(op);
       } else {
         const thread = await db.threads.get(op.threadId);
         if (thread) await provider.modify(thread, op.action);
@@ -82,6 +108,7 @@ async function run() {
       await db.outbox.delete(op.id!);
     } catch (e) {
       // Keep order intact: stop here and retry the whole queue on the next sync tick.
+      if (e instanceof AuthRequiredError) useUI.getState().markReauth(e.accountId, true);
       if (isTransient(e)) return;
       const attempts = op.attempts + 1;
       const message = errorMessage(e);

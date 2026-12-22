@@ -1,18 +1,31 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, Download, Forward, ImageOff, Inbox, Mail, MailOpen, Paperclip, Reply, ReplyAll, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Download,
+  Forward,
+  ImageOff,
+  Inbox,
+  Mail,
+  MailOpen,
+  Paperclip,
+  Reply,
+  ReplyAll,
+  Trash2,
+} from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { fade, MOTION } from '@/lib/motion';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar, IconButton, Kbd, Spinner, StarIcon } from '@/components/ui';
 import { db } from '@/db';
 import { openReply } from '@/features/composer/replies';
-import { useSelectedThread } from '@/hooks/data';
+import { useSelectedThread, useTrashIds } from '@/hooks/data';
 import type { Account, AttachmentMeta, Message } from '@/lib/types';
 import { cn, displayName, errorMessage, formatBytes, formatFullDate, formatListDate } from '@/lib/utils';
 import { hasRemoteContent } from '@/lib/sanitize';
 import { providerFor } from '@/providers';
-import { toast } from '@/store/ui';
-import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
+import { toast, useUI } from '@/store/ui';
+import { restoreFromTrash, runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { loadThread } from '@/sync/engine';
 import { AiPanel } from './AiPanel';
 import { MessageBody } from './MessageBody';
@@ -141,6 +154,9 @@ function EmptyReader() {
 // `threadId` pins the content, e.g. so an exiting Focus card keeps showing its own thread.
 export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
   const thread = useSelectedThread(pinnedId);
+  const trashIds = useTrashIds();
+  const askPurge = useUI((s) => s.askPurge);
+  const inTrash = !!thread?.folderKeys.some((k) => trashIds.has(k));
   const threadId = thread?.id;
   const messages = useLiveQuery(
     () => (threadId ? db.messages.where('threadId').equals(threadId).sortBy('date') : Promise.resolve([] as Message[])),
@@ -185,12 +201,25 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
   return (
     <section className="flex h-full flex-col">
       <div className="flex items-center gap-0.5 border-b border-border px-3 py-1.5">
-        <IconButton label="Archive" shortcut="E" onClick={() => runThreadAction(thread, 'archive')}>
-          <Archive />
-        </IconButton>
-        <IconButton label="Delete" shortcut="#" onClick={() => runThreadAction(thread, 'trash')}>
-          <Trash2 />
-        </IconButton>
+        {inTrash ? (
+          <>
+            <IconButton label="Move to Inbox" shortcut="E" onClick={() => restoreFromTrash(thread)}>
+              <ArchiveRestore />
+            </IconButton>
+            <IconButton label="Delete forever" shortcut="#" onClick={() => askPurge(thread.id)}>
+              <Trash2 />
+            </IconButton>
+          </>
+        ) : (
+          <>
+            <IconButton label="Archive" shortcut="E" onClick={() => runThreadAction(thread, 'archive')}>
+              <Archive />
+            </IconButton>
+            <IconButton label="Delete" shortcut="#" onClick={() => runThreadAction(thread, 'trash')}>
+              <Trash2 />
+            </IconButton>
+          </>
+        )}
         <IconButton label={thread.unread ? 'Mark as read' : 'Mark as unread'} shortcut="U" onClick={() => toggleRead(thread)}>
           {thread.unread ? <MailOpen /> : <Mail />}
         </IconButton>

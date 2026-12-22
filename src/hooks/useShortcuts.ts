@@ -4,7 +4,7 @@ import { db } from '@/db';
 import { openReply, type ReplyMode } from '@/features/composer/replies';
 import type { Thread, ThreadAction } from '@/lib/types';
 import { useUI, type View } from '@/store/ui';
-import { runThreadAction } from '@/sync/actions';
+import { archiveOrRestore, runThreadAction, trashOrPurge } from '@/sync/actions';
 import { LANES, moveToLane } from '@/sync/lanes';
 
 function isEditable(target: EventTarget | null) {
@@ -15,7 +15,7 @@ function isEditable(target: EventTarget | null) {
 export function useGlobalShortcuts() {
   useEffect(() => {
     const ui = useUI.getState;
-    const blocked = () => ui().paletteOpen || ui().settingsOpen;
+    const blocked = () => ui().paletteOpen || ui().settingsOpen || !!ui().purgeId;
 
     // Single-key shortcuts are ignored while typing or when a modal is open.
     const guard = (fn: () => unknown) => (e: KeyboardEvent) => {
@@ -39,6 +39,11 @@ export function useGlobalShortcuts() {
     const act = (action: ThreadAction | ((t: Thread) => ThreadAction)) => async () => {
       const t = await current();
       if (t) await runThreadAction(t, typeof action === 'function' ? action(t) : action);
+    };
+
+    const withThread = (fn: (t: Thread) => Promise<void>) => async () => {
+      const t = await current();
+      if (t) await fn(t);
     };
 
     const reply = (mode: ReplyMode) => async () => {
@@ -82,11 +87,11 @@ export function useGlobalShortcuts() {
       ArrowUp: guard(() => move(-1)),
       ArrowRight: (e) => ui().layout === 'focus' && guard(() => move(1))(e),
       ArrowLeft: (e) => ui().layout === 'focus' && guard(() => move(-1))(e),
-      e: guard(act('archive')),
-      'Shift+#': guard(act('trash')),
-      Delete: guard(act('trash')),
+      e: guard(withThread(archiveOrRestore)),
+      'Shift+#': guard(withThread(trashOrPurge)),
+      Delete: guard(withThread(trashOrPurge)),
       // The Mac "delete" key reports Backspace.
-      Backspace: guard(act('trash')),
+      Backspace: guard(withThread(trashOrPurge)),
       s: guard(act((t) => (t.starred ? 'unstar' : 'star'))),
       u: guard(act((t) => (t.unread ? 'markRead' : 'markUnread'))),
       r: guard(reply('reply')),

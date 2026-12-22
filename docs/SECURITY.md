@@ -31,6 +31,7 @@ Email bodies render in `src/features/reader/MessageBody.tsx`:
 - **Desktop**: refresh tokens are stored in the OS keychain (`keyring` crate, split into ≤1000-character chunks for Windows Credential Manager). Access tokens live in memory only. The token exchange runs in Rust and is restricted to the Google and Microsoft token endpoints.
 - **Web**: tokens and the AI key are stored in `sessionStorage` only and disappear when the browser session ends.
 - Tokens and API keys are never logged or displayed.
+- Gmail uses the full `https://mail.google.com/` scope because permanent deletion (`threads.delete`) requires it. Permanent deletion only runs from Trash, after a confirmation dialog, and has no Undo.
 
 ## AI features
 

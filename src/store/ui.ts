@@ -44,6 +44,8 @@ interface UIState {
   paletteOpen: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
+  /** Thread awaiting "Delete forever" confirmation. */
+  purgeId: string | null;
   composer: ComposerState | null;
   syncing: boolean;
   syncedAt: number | null;
@@ -71,6 +73,7 @@ interface UIState {
   openSettings: (tab?: SettingsTab) => void;
   setSettingsOpen: (open: boolean) => void;
   setSettingsTab: (tab: SettingsTab) => void;
+  askPurge: (id: string | null) => void;
   openComposer: (init?: Partial<Omit<ComposerState, 'key'>>) => void;
   closeComposer: () => void;
   setSyncing: (syncing: boolean) => void;
@@ -101,6 +104,7 @@ export const useUI = create<UIState>()(
       paletteOpen: false,
       settingsOpen: false,
       settingsTab: 'accounts',
+      purgeId: null,
       composer: null,
       syncing: false,
       syncedAt: null,
@@ -127,6 +131,7 @@ export const useUI = create<UIState>()(
       openSettings: (settingsTab = 'accounts') => set({ settingsOpen: true, settingsTab }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setSettingsTab: (settingsTab) => set({ settingsTab }),
+      askPurge: (purgeId) => set({ purgeId }),
       openComposer: (init = {}) =>
         set({
           composer: { key: crypto.randomUUID(), to: [], cc: [], bcc: [], subject: '', html: '', attachments: [], ...init },

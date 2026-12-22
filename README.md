@@ -9,7 +9,7 @@ A modern email client for **Gmail** and **Outlook**, inspired by Notion and Appl
 - **Five layouts**: a triage **Board** (Inbox → To reply → Waiting on → Read later → Done), **Classic** three-pane, **Focus** (one conversation at a time, swipeable), **Chat** (people-first bubbles) and a **Daily brief**.
 - **Gmail + Outlook**, multiple accounts, unified inbox.
 - **Keyboard-first**: command palette (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>), Gmail-style shortcuts, `1`–`5` to move cards between lanes. See [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
-- **Optimistic and offline-tolerant**: actions apply instantly, queue in an outbox with retries, and offer Undo.
+- **Optimistic and offline-tolerant**: actions apply instantly, queue in an outbox with retries, and offer Undo. Conversations in Trash can be moved back to the Inbox or deleted forever.
 - **AI, bring your own key** (Anthropic): thread summaries, suggested replies, board auto-sort and a daily digest. Optional; heuristics are used without a key.
 - **Rich composer**: TipTap editor with a `/` command menu, attachments and address autocomplete from your recent correspondents.
 - **Smart quick actions** in the reader: copy one-time codes, track UPS/USPS/FedEx/DHL parcels, add invites to your calendar (`.ics`), call phone numbers and unsubscribe from newsletters.
@@ -39,17 +39,17 @@ Step-by-step instructions for Google Cloud and Microsoft Entra (Azure) are in [d
 
 ## Scripts
 
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Vite dev server on http://localhost:1420 |
-| `npm run build` | Type-check, then production build to `dist/` |
-| `npm run preview` | Serve the production build locally |
-| `npm test` | Run unit tests (Vitest) |
-| `npm run typecheck` | TypeScript only |
-| `npm run lint` / `lint:fix` | ESLint |
-| `npm run format` / `format:check` | Prettier |
-| `npm run tauri dev` | Run the desktop app (needs Rust) |
-| `npm run tauri build` | Build desktop installers |
+| Command                           | Description                                  |
+| --------------------------------- | -------------------------------------------- |
+| `npm run dev`                     | Vite dev server on http://localhost:1420     |
+| `npm run build`                   | Type-check, then production build to `dist/` |
+| `npm run preview`                 | Serve the production build locally           |
+| `npm test`                        | Run unit tests (Vitest)                      |
+| `npm run typecheck`               | TypeScript only                              |
+| `npm run lint` / `lint:fix`       | ESLint                                       |
+| `npm run format` / `format:check` | Prettier                                     |
+| `npm run tauri dev`               | Run the desktop app (needs Rust)             |
+| `npm run tauri build`             | Build desktop installers                     |
 
 ## Desktop app (Tauri)
 
@@ -99,7 +99,7 @@ A deeper walkthrough is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Sync polls every 60 s and on focus/online; no Gmail `history` / Graph `delta` sync or push notifications yet.
 - Board lanes are stored locally and don't sync across devices.
 - Outlook attachments are limited to 3 MB per message; total attachments are capped at 20 MB. Forwarding doesn't include the original attachments.
-- Gmail's `gmail.modify` is a restricted scope: a public release requires Google verification. Organization policies may block consent to unverified apps.
+- Gmail's `https://mail.google.com/` scope is restricted: a public release requires Google verification. Organization policies may block consent to unverified apps.
 - No web CSP header (configure it at your host).
 
 ## License

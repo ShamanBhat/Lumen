@@ -1,7 +1,7 @@
 import type { Account, AttachmentMeta, Draft, Folder, FolderRole, Message, Thread, ThreadAction } from '@/lib/types';
 import { fkey, htmlToText, uniqByLast } from '@/lib/utils';
 import { createDemoThreads, DEMO_ME, type DemoMessage, type DemoThread } from './demo-data';
-import type { MailProvider, ThreadPage } from './types';
+import type { MailProvider, PurgeRef, ThreadPage } from './types';
 
 const FOLDERS: [string, string, FolderRole][] = [
   ['INBOX', 'Inbox', 'inbox'],
@@ -108,6 +108,10 @@ export class DemoProvider implements MailProvider {
       headerMessageId: `<${m.id}@lumen.demo>`,
       unread: t.labels.has('UNREAD') && i === t.messages.length - 1,
     }));
+  }
+
+  async purge(ref: PurgeRef): Promise<void> {
+    this.threads = this.threads.filter((t) => t.id !== ref.remoteId);
   }
 
   async modify(thread: Thread, action: ThreadAction): Promise<void> {

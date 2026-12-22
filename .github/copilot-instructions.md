@@ -3,6 +3,7 @@
 Lumen is a modern email client inspired by Notion and Apple Mail. It is one React codebase that runs as a **web app** and as a **Tauri 2 desktop app**. It connects to **Gmail (Gmail API)** and **Outlook (Microsoft Graph)** through OAuth and has **no backend server**.
 
 ## Stack
+
 - React 18 + TypeScript (strict) + Vite 6 + Tailwind CSS v4 (design tokens via `@theme inline` CSS variables in `src/index.css`; light/dark via `.dark` class)
 - Visual style: "glass + vivid gradient" (Arc / macOS). `--wallpaper` mesh gradient on `body`; main panes use the `.glass` class (translucent `--bg` + backdrop blur), floating with an 8px gap; the sidebar is transparent on the wallpaper. Overlays (composer, palette, settings, reader sheet) use `bg-elevated`/`--sheet` + `backdrop-blur-2xl`. Accent is violet (`--accent`). Avoid opaque solid page backgrounds and beige/cream tones.
 - Corners are G2 squircles via `corner-shape: squircle` inside an `@supports` block in `src/index.css` (Chromium/WebView2; Safari/Firefox fall back to plain rounding). That block also scales up the `--radius-*` tokens about 1.3× so squircles keep the same optical size, and `.rounded-full` stays `round`. Just use the normal `rounded-*` classes.
@@ -30,6 +31,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - Path alias: `@/` → `src/`
 
 ## Commands
+
 - `npm run dev`: Vite dev server on http://localhost:1420
 - `npm run build`: runs `tsc --noEmit`, then `vite build`
 - `npm test`: vitest
@@ -41,24 +43,28 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - CI (`.github/workflows/ci.yml`, on push/PR to `main`): `npm ci`, typecheck, lint, format:check, test, build. There is no Tauri build in CI.
 
 ## Repository layout and docs
+
 - Root: `README.md` (overview, quick start, scripts, limitations), `CONTRIBUTING.md` (checks, conventions, common tasks), `LICENSE` (MIT), `.env.example`, `.editorconfig`, `.gitattributes` (LF), `eslint.config.js`, `.prettierrc.json`.
 - `docs/`: `ARCHITECTURE.md` (modules, Dexie schema, data flow, theming/motion), `OAUTH_SETUP.md` (Google Cloud + Microsoft Entra registration, env vars), `SECURITY.md` (email sandbox, MIME, tokens, AI, CSP, reporting), `SHORTCUTS.md` (keyboard reference).
 - When behavior changes, update the matching doc in the same change: shortcuts → `docs/SHORTCUTS.md` (and the Settings shortcuts tab), security-relevant code → `docs/SECURITY.md`, OAuth scopes/redirects/env vars → `docs/OAUTH_SETUP.md` + `.env.example`, modules/schema → `docs/ARCHITECTURE.md`, user-facing features/limitations → `README.md`.
 - Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `style:`, `test:`, `chore:`).
 
 ## Local environment notes (this machine)
+
 - No system-wide Node or Rust. A portable Node 22 lives at `%LOCALAPPDATA%\node-portable\node-v22.12.0-win-x64`. Prepend it to PATH in every new shell:
   `$env:Path = "$env:LOCALAPPDATA\node-portable\node-v22.12.0-win-x64;" + $env:Path`
 - The corporate network intercepts TLS. The npm `cafile` points to `%LOCALAPPDATA%\node-portable\windows-roots.pem` (exported Windows root certificates). Also set `NODE_EXTRA_CA_CERTS` to that file. Never disable `strict-ssl`.
 - Rust and Tauri are not installed, so the desktop build has never been compiled.
 
 ## Architecture
+
 - `src/platform/`: platform adapter (`web.ts`, `tauri.ts`). It handles OAuth authorize, token requests, secure storage, opening external links and notifications. Detect Tauri with `'__TAURI_INTERNALS__' in window`.
 - `src/auth/`: OAuth (`oauth.ts`), token cache and refresh (`tokens.ts`), account add/reconnect/remove/demo (`accounts.ts`), env config (`config.ts`).
 - `src/providers/`: the `MailProvider` interface (`types.ts`), with `gmail.ts`, `graph.ts`, and `demo.ts` + `demo-data.ts`. `providerFor(account)` caches one instance per account.
 - `src/sync/`:
   - `engine.ts`: folder sync, reconciliation, pagination, remote search, background polling.
-  - `outbox.ts`: optimistic actions plus a queued op log with retries.
+  - `outbox.ts`: optimistic actions plus a queued op log with retries. `queuePurge` deletes locally and queues a `purge` op (`MailProvider.purge`); an `AuthRequiredError` marks the account for Reconnect.
+  - Trash: `archiveOrRestore`/`trashOrPurge` in `actions.ts` turn E into Move to Inbox and #/Delete into Delete forever (confirmed by `PurgeDialog` via `useUI.purgeId`/`askPurge`).
   - `transform.ts`: pure optimistic thread transforms.
   - `actions.ts`: user-level actions with undo toasts.
   - `lanes.ts`: board lanes and auto-sort.
@@ -69,6 +75,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - Graph requests always send `Prefer: IdType="ImmutableId"` so message ids survive moves.
 
 ## Auth model (Apple Mail style, no backend)
+
 - Public OAuth clients with PKCE; the user signs in through the system browser.
 - **Desktop**:
   - Sign-in uses a loopback redirect via `tauri-plugin-oauth`. Google requires `127.0.0.1`; Microsoft requires `localhost`.
@@ -83,6 +90,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - Sign-in buttons are disabled ("Not configured") until the relevant client ID is set. Google cannot show a sign-in prompt without a registered client ID.
 
 ## Security rules (keep these)
+
 - Untrusted email HTML: render it only through `sanitizeEmail()` (DOMPurify) inside the sandboxed iframe in `MessageBody.tsx`. The sandbox is `allow-same-origin allow-popups allow-popups-to-escape-sandbox` with **no** `allow-scripts`, plus a srcdoc CSP that blocks remote loads unless the user clicks "Load images".
 - The iframe needs a matching `color-scheme`, or it paints opaque white in dark mode. Only HTML that sets its own colors (`STYLED_RE`: color/background in `style`, `bgcolor`, `<font color>`, `<style>`) gets the white card in dark mode; unstyled HTML (e.g. our own sent mail) follows the theme.
 - Body reveal (`MessageBody`): plain text streams in word by word (`.w` spans built from individually escaped and linkified tokens); HTML gets a CSS mask sweep. It is CSS-only (no iframe scripts), plays once per mount (`played` ref), and `srcDoc` is keyed on content, not the `message` object, so live-query re-emits don't reload it. `MessageCard` expands with `GrowBody` (animates real height).
@@ -93,6 +101,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - Never log or display tokens or API keys.
 
 ## Coding conventions
+
 - zustand v5 with `useShallow`: **never create new functions or objects inside a selector** (it causes an infinite render loop). Select raw values and derive them outside.
 - Anything `position: fixed` that must follow the viewport (drag overlays, popovers) must be portaled to `document.body`. The `.glass` panes use `backdrop-filter`, which turns them into the containing block for fixed descendants and offsets them.
 - Import `ReactNode` and similar types explicitly; don't use the `React.` namespace.
@@ -100,6 +109,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - Prefer editing existing modules over adding abstractions. Keep provider-specific logic inside `src/providers/*`.
 
 ## Layouts
+
 - `Layout = board | classic | focus | chat | brief` (`LAYOUTS` in `src/lib/layouts.ts`). `layout` is what's showing; `homeLayout` (persisted) is the one picked in Settings → Appearance (preview cards) or via the palette "Layout: …" commands.
 - `App.tsx` renders the sidebar plus one glass pane. The `ReaderSheet` slide-over is shared by board, chat and brief; focus embeds `Reader` directly.
 - The sidebar's top item is `homeLayout`. Folder clicks switch to classic, and `V` jumps between `homeLayout` and classic.
@@ -111,6 +121,7 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - `src/sync/triage.ts` holds `heuristicLabel`/`briefSection` with no runtime imports, so they're unit-testable. `lanes.ts` imports from it.
 
 ## Board view (default layout)
+
 - Lanes: `inbox | reply | waiting | later | done` (`LANES` in `src/sync/lanes.ts`).
 - Lane assignments are stored in the Dexie `lanes` table (no row = inbox).
 - `applyThreadAction`: `archive` writes lane `done`; `moveToInbox` and `trash` delete the lane row.
@@ -121,10 +132,12 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - `V` toggles board/classic and `g b` opens the board. Sidebar folder clicks switch to the classic layout.
 
 ## Demo mode
+
 - "Or explore with sample mail" on onboarding calls `addDemoAccount()`, which creates an account with `demo: true`, backed by the in-memory `DemoProvider`.
 - Demo state lives in memory. Reloading the page regenerates the sample data, so read/archive state resets, while lanes persist in IndexedDB.
 
 ## Known limitations / TODO
+
 - The web Google sign-in has no refresh token, so the account needs a "Reconnect" roughly every hour. The desktop app doesn't have this problem.
 - Web tokens and the AI key are kept per browser session only (`sessionStorage`).
 - Sync polls the first page of the inbox (plus the currently open folder) every 60s and on focus/online. There is no Gmail `history` or Graph `delta` sync yet.
@@ -135,6 +148,6 @@ Lumen is a modern email client inspired by Notion and Apple Mail. It is one Reac
 - Address autocomplete only knows people from cached threads (no provider contacts API).
 - There is no web CSP header (configure it at the hosting layer). Vite dev's inline scripts break a meta CSP.
 - The main JS chunk is about 830 kB (unsplit; Vite warns about it).
-- Google's `gmail.modify` is a restricted scope. A public release requires Google verification and a security assessment; testing mode allows 100 test users and shows an "unverified app" warning.
+- Google's `https://mail.google.com/` scope (needed for permanent delete) is restricted; accounts connected with the old `gmail.modify` scope must reconnect. A public release requires Google verification and a security assessment; testing mode allows 100 test users and shows an "unverified app" warning.
 - Corporate Google Workspace or Microsoft tenant policies may block consent to unverified apps.
 - The desktop build has never been compiled, and push notifications (webhooks) are not implemented.

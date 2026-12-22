@@ -12,6 +12,7 @@ import { CommandPalette } from '@/features/command-palette/CommandPalette';
 import { Composer } from '@/features/composer/Composer';
 import { Focus } from '@/features/focus/Focus';
 import { Onboarding } from '@/features/onboarding/Onboarding';
+import { PurgeDialog } from '@/features/reader/PurgeDialog';
 import { Reader } from '@/features/reader/Reader';
 import { Settings } from '@/features/settings/Settings';
 import { Sidebar } from '@/features/sidebar/Sidebar';
@@ -128,6 +129,7 @@ export default function App() {
       <CommandPalette />
       <Composer />
       <Settings />
+      <PurgeDialog />
       <Toaster />
     </MotionConfig>
   );

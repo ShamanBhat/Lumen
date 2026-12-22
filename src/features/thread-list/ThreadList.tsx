@@ -1,17 +1,17 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, CircleDot, Mail, MailOpen, Paperclip, Search, Star, X } from 'lucide-react';
+import { Archive, ArchiveRestore, CircleDot, Mail, MailOpen, Paperclip, Search, Star, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { IconButton, Spinner, StarBadge, StarIcon } from '@/components/ui';
 import { db } from '@/db';
-import { useAccounts, useThreadList, useViewSynced } from '@/hooks/data';
+import { useAccounts, useThreadList, useTrashIds, useViewSynced } from '@/hooks/data';
 import type { Account, Thread } from '@/lib/types';
 import { MOTION } from '@/lib/motion';
 import { cn, displayName, formatListDate } from '@/lib/utils';
 import { useUI, type Density, type Filters } from '@/store/ui';
-import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
+import { restoreFromTrash, runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { ensureFolderSynced, loadMore, remoteSearch } from '@/sync/engine';
 
 const ROW_HEIGHT: Record<Density, number> = { compact: 64, comfortable: 92, roomy: 112 };
@@ -51,6 +51,7 @@ function ThreadRow({
   selected,
   showAccount,
   density,
+  inTrash,
   onSelect,
 }: {
   thread: Thread;
@@ -58,6 +59,7 @@ function ThreadRow({
   selected: boolean;
   showAccount: boolean;
   density: Density;
+  inTrash: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -98,9 +100,15 @@ function ThreadRow({
         className="pointer-events-none absolute right-2 top-2 flex translate-y-0.5 items-center rounded-md border border-border bg-elevated opacity-0 shadow-sm transition group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100"
         onClick={(e) => e.stopPropagation()}
       >
-        <IconButton label="Archive" shortcut="E" className="h-7 w-7" onClick={() => runThreadAction(thread, 'archive')}>
-          <Archive />
-        </IconButton>
+        {inTrash ? (
+          <IconButton label="Move to Inbox" shortcut="E" className="h-7 w-7" onClick={() => restoreFromTrash(thread)}>
+            <ArchiveRestore />
+          </IconButton>
+        ) : (
+          <IconButton label="Archive" shortcut="E" className="h-7 w-7" onClick={() => runThreadAction(thread, 'archive')}>
+            <Archive />
+          </IconButton>
+        )}
         <IconButton
           label={thread.starred ? 'Unstar' : 'Star'}
           shortcut="S"
@@ -130,6 +138,7 @@ const FILTERS: { key: keyof Filters; label: string; icon: typeof Star }[] = [
 
 export function ThreadList() {
   const threads = useThreadList();
+  const trashIds = useTrashIds();
   const accounts = useAccounts() ?? [];
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const ui = useUI(
@@ -301,6 +310,7 @@ export function ThreadList() {
                       selected={t.id === ui.selectedThreadId}
                       showAccount={accounts.length > 1 && ui.view.kind !== 'folder'}
                       density={ui.density}
+                      inTrash={t.folderKeys.some((k) => trashIds.has(k))}
                       onSelect={() => ui.select(t.id)}
                     />
                   </motion.div>

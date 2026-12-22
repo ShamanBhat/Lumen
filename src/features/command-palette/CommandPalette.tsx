@@ -2,6 +2,7 @@ import { Command } from 'cmdk';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Archive,
+  ArchiveRestore,
   CircleDot,
   Forward,
   Inbox,
@@ -26,13 +27,13 @@ import { addAccount } from '@/auth/accounts';
 import { Kbd } from '@/components/ui';
 import { db } from '@/db';
 import { openReply } from '@/features/composer/replies';
-import { useAccounts, useFolders, useSelectedThread } from '@/hooks/data';
+import { useAccounts, useFolders, useSelectedThread, useTrashIds } from '@/hooks/data';
 import type { ProviderKind } from '@/lib/types';
 import { PALETTES } from '@/lib/themes';
 import { LAYOUTS } from '@/lib/layouts';
 import { displayName, errorMessage, matchesThread } from '@/lib/utils';
 import { toast, useUI, type View } from '@/store/ui';
-import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
+import { restoreFromTrash, runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { syncAll } from '@/sync/engine';
 
 function Item({
@@ -67,7 +68,8 @@ function Item({
   );
 }
 
-const group = 'px-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-subtle';
+const group =
+  'px-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-subtle';
 
 export function CommandPalette() {
   const open = useUI((s) => s.paletteOpen);
@@ -76,10 +78,17 @@ export function CommandPalette() {
   const accounts = useAccounts() ?? [];
   const folders = useFolders() ?? [];
   const thread = useSelectedThread();
+  const trashIds = useTrashIds();
+  const inTrash = !!thread?.folderKeys.some((k) => trashIds.has(k));
   const matches = useLiveQuery(async () => {
     const q = search.trim().toLowerCase();
     if (q.length < 2) return [];
-    return db.threads.orderBy('date').reverse().filter((t) => matchesThread(t, q)).limit(8).toArray();
+    return db.threads
+      .orderBy('date')
+      .reverse()
+      .filter((t) => matchesThread(t, q))
+      .limit(8)
+      .toArray();
   }, [search]);
 
   const run = (fn: () => unknown) => () => {
@@ -145,11 +154,34 @@ export function CommandPalette() {
 
         {thread && (
           <Command.Group heading="This conversation" className={group}>
-            <Item icon={Reply} shortcut="R" onSelect={run(() => openReply(thread, 'reply'))}>Reply</Item>
-            <Item icon={Forward} shortcut="F" onSelect={run(() => openReply(thread, 'forward'))}>Forward</Item>
-            <Item icon={Archive} shortcut="E" onSelect={run(() => runThreadAction(thread, 'archive'))}>Archive</Item>
-            <Item icon={Trash2} shortcut="#" onSelect={run(() => runThreadAction(thread, 'trash'))}>Delete</Item>
-            <Item icon={Star} shortcut="S" onSelect={run(() => toggleStar(thread))}>{thread.starred ? 'Unstar' : 'Star'}</Item>
+            <Item icon={Reply} shortcut="R" onSelect={run(() => openReply(thread, 'reply'))}>
+              Reply
+            </Item>
+            <Item icon={Forward} shortcut="F" onSelect={run(() => openReply(thread, 'forward'))}>
+              Forward
+            </Item>
+            {inTrash ? (
+              <>
+                <Item icon={ArchiveRestore} shortcut="E" onSelect={run(() => restoreFromTrash(thread))}>
+                  Move to Inbox
+                </Item>
+                <Item icon={Trash2} shortcut="#" onSelect={run(() => ui().askPurge(thread.id))}>
+                  Delete forever
+                </Item>
+              </>
+            ) : (
+              <>
+                <Item icon={Archive} shortcut="E" onSelect={run(() => runThreadAction(thread, 'archive'))}>
+                  Archive
+                </Item>
+                <Item icon={Trash2} shortcut="#" onSelect={run(() => runThreadAction(thread, 'trash'))}>
+                  Delete
+                </Item>
+              </>
+            )}
+            <Item icon={Star} shortcut="S" onSelect={run(() => toggleStar(thread))}>
+              {thread.starred ? 'Unstar' : 'Star'}
+            </Item>
             <Item icon={Mail} shortcut="U" onSelect={run(() => toggleRead(thread))}>
               {thread.unread ? 'Mark as read' : 'Mark as unread'}
             </Item>
@@ -157,20 +189,38 @@ export function CommandPalette() {
         )}
 
         <Command.Group heading="Actions" className={group}>
-          <Item icon={SquarePen} shortcut="C" onSelect={run(() => ui().openComposer())}>New message</Item>
+          <Item icon={SquarePen} shortcut="C" onSelect={run(() => ui().openComposer())}>
+            New message
+          </Item>
           {LAYOUTS.map((l) => (
             <Item key={l.id} icon={l.icon} value={`layout ${l.name}`} onSelect={run(() => ui().setHomeLayout(l.id))}>
               Layout: {l.name}
             </Item>
           ))}
-          <Item icon={RefreshCw} onSelect={run(syncAll)}>Sync now</Item>
-          <Item icon={Plus} onSelect={run(connect('gmail'))}>Add Google account</Item>
-          <Item icon={Plus} onSelect={run(connect('outlook'))}>Add Microsoft account</Item>
-          <Item icon={Settings} onSelect={run(() => ui().openSettings())}>Settings</Item>
-          <Item icon={Keyboard} shortcut="?" onSelect={run(() => ui().openSettings('shortcuts'))}>Keyboard shortcuts</Item>
-          <Item icon={Sun} onSelect={run(() => ui().setTheme('light'))}>Theme: Light</Item>
-          <Item icon={Moon} onSelect={run(() => ui().setTheme('dark'))}>Theme: Dark</Item>
-          <Item icon={Monitor} onSelect={run(() => ui().setTheme('system'))}>Theme: System</Item>
+          <Item icon={RefreshCw} onSelect={run(syncAll)}>
+            Sync now
+          </Item>
+          <Item icon={Plus} onSelect={run(connect('gmail'))}>
+            Add Google account
+          </Item>
+          <Item icon={Plus} onSelect={run(connect('outlook'))}>
+            Add Microsoft account
+          </Item>
+          <Item icon={Settings} onSelect={run(() => ui().openSettings())}>
+            Settings
+          </Item>
+          <Item icon={Keyboard} shortcut="?" onSelect={run(() => ui().openSettings('shortcuts'))}>
+            Keyboard shortcuts
+          </Item>
+          <Item icon={Sun} onSelect={run(() => ui().setTheme('light'))}>
+            Theme: Light
+          </Item>
+          <Item icon={Moon} onSelect={run(() => ui().setTheme('dark'))}>
+            Theme: Dark
+          </Item>
+          <Item icon={Monitor} onSelect={run(() => ui().setTheme('system'))}>
+            Theme: System
+          </Item>
           {PALETTES.map((p) => (
             <Item key={p.id} icon={Palette} value={`theme ${p.name}`} onSelect={run(() => ui().setPalette(p.id))}>
               Theme: {p.name}
@@ -179,9 +229,15 @@ export function CommandPalette() {
         </Command.Group>
 
         <Command.Group heading="Go to" className={group}>
-          <Item icon={Inbox} shortcut="G I" onSelect={run(() => goView({ kind: 'inbox' }))}>Inbox</Item>
-          <Item icon={CircleDot} shortcut="G U" onSelect={run(() => goView({ kind: 'unread' }))}>Unread</Item>
-          <Item icon={Star} shortcut="G S" onSelect={run(() => goView({ kind: 'starred' }))}>Starred</Item>
+          <Item icon={Inbox} shortcut="G I" onSelect={run(() => goView({ kind: 'inbox' }))}>
+            Inbox
+          </Item>
+          <Item icon={CircleDot} shortcut="G U" onSelect={run(() => goView({ kind: 'unread' }))}>
+            Unread
+          </Item>
+          <Item icon={Star} shortcut="G S" onSelect={run(() => goView({ kind: 'starred' }))}>
+            Starred
+          </Item>
           {folders
             .filter((f) => f.role !== 'inbox')
             .map((f) => {
