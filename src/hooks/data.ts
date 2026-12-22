@@ -7,7 +7,7 @@ import { MOTION } from '@/lib/motion';
 import type { Account, Folder, Thread } from '@/lib/types';
 import { isHexColor, readableOn } from '@/lib/themes';
 import { matchesThread } from '@/lib/utils';
-import { skyAt, type Sky } from '@/lib/sun';
+import { skyAt, type LiveSky, type SkyPaint } from '@/lib/sun';
 import { useUI, type View } from '@/store/ui';
 import { nextKey } from '@/sync/engine';
 
@@ -108,25 +108,60 @@ export function useIsDark(): boolean {
   return theme === 'dark' || (theme === 'system' && systemDark);
 }
 
-/** Current sun/moon position, refreshed every minute while `enabled`. */
-export function useSky(enabled: boolean): Sky | null {
+/** Current sun/moon position, refreshed on each minute and when the tab comes back (e.g. after sleep). */
+export function useSky(enabled: boolean): LiveSky | null {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!enabled) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      setNow(Date.now());
+      clearTimeout(timer);
+      timer = setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
+    };
+    const onVisible = () => document.visibilityState === 'visible' && tick();
+    tick();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', tick);
+    };
   }, [enabled]);
   return useMemo(() => (enabled ? skyAt(new Date(now)) : null), [enabled, now]);
 }
 
-export function useApplyTheme(): Sky | null {
+const paintVars = (p: SkyPaint): Record<string, string> => ({
+  '--sky-top': p.top,
+  '--sky-mid': p.mid,
+  '--sky-bottom': p.bottom,
+  '--sky-mid-stop': `${p.midStop.toFixed(1)}%`,
+  '--sky-glow': p.glow,
+  '--sky-glow-x': `${p.glowX.toFixed(1)}%`,
+  '--star-alpha': p.stars.toFixed(3),
+  '--sky-accent': p.accent,
+  '--sky-accent-fg': p.accentFg,
+});
+
+export function useApplyTheme(): LiveSky | null {
   const dark = useIsDark();
   const palette = useUI((s) => s.palette);
   const accent = useUI((s) => s.accent);
   const sky = useSky(palette === 'daylight');
   const phase = sky?.phase;
-  const applied = useRef<{ dark: boolean; palette: string; phase?: string } | null>(null);
+  const paint = sky?.paint;
+  const applied = useRef<{ dark: boolean; palette: string } | null>(null);
+  const paintNames = useRef<string[]>([]);
+  useEffect(() => {
+    const root = document.documentElement;
+    for (const name of paintNames.current) root.style.removeProperty(name);
+    const vars = paint ? paintVars(paint) : {};
+    for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+    paintNames.current = Object.keys(vars);
+    root.toggleAttribute('data-sky-live', !!paint);
+    syncThemeColor(getComputedStyle(root).getPropertyValue('--chrome').trim());
+  }, [paint]);
   useEffect(() => {
     const root = document.documentElement;
     const apply = () => {
@@ -148,9 +183,9 @@ export function useApplyTheme(): Sky | null {
       syncThemeColor(getComputedStyle(root).getPropertyValue('--chrome').trim());
     };
     const prev = applied.current;
-    applied.current = { dark, palette, phase };
-    // Fade mode/palette/sky switches; first paint and live accent picking apply instantly.
-    const fade = !!prev && (prev.dark !== dark || prev.palette !== palette || prev.phase !== phase);
+    applied.current = { dark, palette };
+    // Fade mode/palette switches; first paint, sky changes and live accent picking apply instantly.
+    const fade = !!prev && (prev.dark !== dark || prev.palette !== palette);
     if (!fade || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       apply();
       return;

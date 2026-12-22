@@ -147,7 +147,122 @@ export function sky(minutes: number, { sunrise, sunset }: SunTimes): Sky {
   return { phase, body: 'moon', progress: ((((minutes - sunset) % DAY_MIN) + DAY_MIN) % DAY_MIN) / night };
 }
 
-export function skyAt(now = new Date()): Sky {
+export function skyAt(now = new Date()): LiveSky {
   const where = locate(Intl.DateTimeFormat().resolvedOptions().timeZone ?? '');
-  return sky(now.getHours() * 60 + now.getMinutes(), sunTimes(now, where));
+  const minutes = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const times = sunTimes(now, where);
+  return { ...sky(minutes, times), paint: skyPaint(minutes, times) };
+}
+
+export interface SkyPaint {
+  top: string;
+  mid: string;
+  bottom: string;
+  /** Percent position of the middle gradient stop. */
+  midStop: number;
+  glow: string;
+  /** Percent position of the horizon glow. */
+  glowX: number;
+  stars: number;
+  accent: string;
+  accentFg: string;
+}
+
+export interface LiveSky extends Sky {
+  paint: SkyPaint;
+}
+
+type Key = Omit<SkyPaint, 'accentFg'> & { at: number };
+type Stops = Omit<Key, 'at'>;
+
+const k = (
+  top: string,
+  mid: string,
+  bottom: string,
+  glow: string,
+  glowX: number,
+  accent: string,
+  stars = 0,
+  midStop = 55,
+): Stops => ({
+  top,
+  mid,
+  bottom,
+  midStop,
+  glow,
+  glowX,
+  stars,
+  accent,
+});
+
+const DAY = k('#8fd0ff', '#c4e7ff', '#eef9ff', '#ffffff', 50, '#1f7ae0', 0, 45);
+const NIGHT = k('#05071a', '#0b1130', '#18204a', '#18204a00', 50, '#8b8cff', 1);
+
+// [minutes after the start (sunrise/sunset), or before the end when `end`, stops]
+const LIGHT: [number, boolean, Stops][] = [
+  [0, false, k('#6f73c0', '#c48aa6', '#f0a878', '#ffb07a', 8, '#c2410c')],
+  [25, false, k('#cfd8ff', '#ffd9e0', '#ffd2a8', '#ffc890', 10, '#b86e00')],
+  [60, false, k('#a9d4ff', '#e4ecf6', '#fff0dc', '#fff1d6', 30, '#1f6fd0', 0, 50)],
+  [120, false, DAY],
+  [120, true, DAY],
+  [60, true, k('#9cc4f2', '#ffe2b8', '#ffd08a', '#ffd27a', 85, '#c46a00')],
+  [25, true, k('#8f80e0', '#f59bb0', '#ffc38a', '#ffb27a', 90, '#e5534b')],
+  [0, true, k('#5a4aa8', '#b8607f', '#e0855a', '#e9875e', 92, '#c2364f')],
+];
+const DARK: [number, boolean, Stops][] = [
+  [0, false, k('#4a3c94', '#a35274', '#d47a52', '#dd7a55', 92, '#ff9a85')],
+  [20, false, k('#1a1440', '#5b1f4f', '#a3423a', '#c2523f', 90, '#ff8a7a', 0.1)],
+  [45, false, k('#0f1238', '#2a1f55', '#4a2f5c', '#5a3a6a', 85, '#a99bff', 0.5)],
+  [75, false, NIGHT],
+  [80, true, NIGHT],
+  [50, true, k('#0e1440', '#252a5e', '#4a3a6e', '#6a4a78', 10, '#b49cff', 0.5)],
+  [25, true, k('#1b1c4a', '#5a2f5e', '#a8573a', '#c46a3c', 10, '#fbbf24', 0.1)],
+  [0, true, k('#4c4e96', '#a0698e', '#e08f62', '#f0a070', 8, '#ffb366')],
+];
+
+// Short days or nights squeeze the ramps proportionally.
+function place(keys: [number, boolean, Stops][], span: number): Key[] {
+  const ramps = keys.reduce((max, [at]) => Math.max(max, at), 0) * 2;
+  const f = span < ramps ? span / ramps : 1;
+  return keys.map(([at, end, stops]) => ({ ...stops, at: end ? span - at * f : at * f }));
+}
+
+const rgba = (hex: string) => {
+  const n = hex.slice(1);
+  return [0, 2, 4, 6].map((i) => (i < n.length ? parseInt(n.slice(i, i + 2), 16) : 255));
+};
+
+function mixHex(a: string, b: string, t: number): string {
+  const ca = rgba(a);
+  const cb = rgba(b);
+  const out = ca.map((v, i) => Math.round(v + (cb[i] - v) * t));
+  const alpha = a.length > 7 || b.length > 7;
+  return `#${(alpha ? out : out.slice(0, 3)).map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Wallpaper colors that glide through the day; light and dark meet at a shared mid-tone at sunrise/sunset. */
+export function skyPaint(minutes: number, { sunrise, sunset }: SunTimes): SkyPaint {
+  const up = sunset > sunrise && minutes >= sunrise && minutes <= sunset;
+  const span = up ? sunset - sunrise : DAY_MIN - Math.max(0, sunset - sunrise);
+  const x = up ? minutes - sunrise : (((minutes - sunset) % DAY_MIN) + DAY_MIN) % DAY_MIN;
+  const keys = place(up ? LIGHT : DARK, span);
+  let i = keys.findIndex((key) => key.at > x) - 1;
+  if (i < 0) i = x <= keys[0].at ? 0 : keys.length - 2;
+  const a = keys[i];
+  const b = keys[i + 1];
+  const raw = b.at > a.at ? Math.min(1, Math.max(0, (x - a.at) / (b.at - a.at))) : 1;
+  const t = raw * raw * (3 - 2 * raw);
+  return {
+    top: mixHex(a.top, b.top, t),
+    mid: mixHex(a.mid, b.mid, t),
+    bottom: mixHex(a.bottom, b.bottom, t),
+    midStop: lerp(a.midStop, b.midStop, t),
+    glow: mixHex(a.glow, b.glow, t),
+    glowX: lerp(a.glowX, b.glowX, t),
+    stars: lerp(a.stars, b.stars, t),
+    accent: mixHex(a.accent, b.accent, t),
+    accentFg: up ? '#ffffff' : '#140c26',
+  };
 }
