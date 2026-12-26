@@ -5,7 +5,10 @@ import {
   ChevronRight,
   CircleDot,
   Inbox,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
+  Plus,
   RefreshCw,
   Search,
   Send,
@@ -19,18 +22,20 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { reconnectAccount } from '@/auth/accounts';
 import { IconButton, Kbd, Logo, Wordmark, Spinner, modKey } from '@/components/ui';
 import { db } from '@/db';
-import { useAccounts, useStarredCount } from '@/hooks/data';
+import { useFolderDrop } from '@/features/dnd/MailDnd';
+import { useAccounts, useDraftCounts, useStarredCount } from '@/hooks/data';
 import type { Account, Folder, FolderRole } from '@/lib/types';
 import { layoutInfo } from '@/lib/layouts';
 import { MOTION } from '@/lib/motion';
 import { cn, errorMessage } from '@/lib/utils';
 import { toast, useUI, type View } from '@/store/ui';
 import { syncAll } from '@/sync/engine';
+import { createLabel } from '@/sync/labels';
 
 const ROLE_ORDER: FolderRole[] = ['inbox', 'starred', 'important', 'drafts', 'sent', 'archive', 'spam', 'trash'];
 const ROLE_ICON: Record<FolderRole, LucideIcon> = {
@@ -81,32 +86,100 @@ function NavItem({
   icon: Icon,
   label,
   count,
+  dot = true,
   active,
   onClick,
   color,
+  folder,
 }: {
   icon: LucideIcon;
   label: string;
   count?: number;
+  /** Show the count as a dot in the rail. */
+  dot?: boolean;
   active: boolean;
   onClick: () => void;
   color?: string;
+  /** Makes the item a drop target for dragged conversations. */
+  folder?: Folder;
 }) {
+  const collapsed = useUI((s) => s.sidebarCollapsed);
+  const drop = useFolderDrop(folder);
   return (
     <button
+      ref={drop.ref}
       onClick={onClick}
+      title={collapsed ? label : undefined}
       className={cn(
-        'group relative flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-left text-[13.5px] transition active:scale-[0.98]',
-        active ? 'font-medium text-fg' : 'text-muted hover:bg-hover hover:text-fg',
+        'group relative flex h-[30px] w-full items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 text-left text-[13.5px] transition active:scale-[0.98]',
+        active ? 'font-medium text-fg' : 'text-muted hover:text-fg',
       )}
     >
-      {active && (
-        <motion.span layoutId="nav-active" className="absolute inset-0 rounded-md bg-selected" transition={MOTION.snappy} />
-      )}
+      <span
+        className={cn(
+          'morph absolute inset-y-0 left-0 w-full rounded-md transition-colors group-data-[collapsed]/side:w-9',
+          !active && 'group-hover:bg-hover',
+          drop.valid && 'ring-1 ring-accent/30',
+          drop.over && 'bg-accent/15 ring-2 ring-accent/60',
+        )}
+      >
+        {active && (
+          <motion.span layoutId="nav-active" className="absolute inset-0 rounded-md bg-selected" transition={MOTION.snappy} />
+        )}
+        {!!count && dot && <span className="morph-rail absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent" />}
+      </span>
       <Icon className="relative h-4 w-4 shrink-0" style={color ? { color } : undefined} strokeWidth={active ? 2.2 : 1.8} />
-      <span className="relative truncate">{label}</span>
-      {!!count && <span className="relative ml-auto text-xs tabular-nums text-subtle">{count}</span>}
+      <span className="morph-label relative truncate">{label}</span>
+      {!!count && <span className="morph-label relative ml-auto text-xs tabular-nums text-subtle">{count}</span>}
     </button>
+  );
+}
+
+function NewLabel({ account }: { account: Account }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const value = name.trim();
+    if (!value) return setEditing(false);
+    setBusy(true);
+    try {
+      await createLabel(account, value);
+      setName('');
+      setEditing(false);
+    } catch (err) {
+      toast(`Couldn't create "${value}": ${errorMessage(err)}`, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!editing) {
+    return (
+      <button
+        onClick={() => setEditing(true)}
+        className="flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-[13px] text-subtle transition hover:bg-hover hover:text-fg active:scale-[0.98]"
+      >
+        <Plus className="h-4 w-4" />
+        {account.provider === 'gmail' ? 'New label' : 'New folder'}
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="flex h-[30px] items-center gap-2 rounded-md bg-hover px-2 ring-2 ring-accent/40">
+      {busy ? <Spinner className="h-3.5 w-3.5 text-subtle" /> : <Tag className="h-4 w-4 text-subtle" />}
+      <input
+        autoFocus
+        value={name}
+        disabled={busy}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => !name.trim() && setEditing(false)}
+        onKeyDown={(e) => e.key === 'Escape' && (setName(''), setEditing(false))}
+        placeholder={account.provider === 'gmail' ? 'Label name' : 'Folder name'}
+        maxLength={80}
+        className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-subtle"
+      />
+    </form>
   );
 }
 
@@ -114,13 +187,16 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
   const [open, setOpen] = useState(true);
   const [showLabels, setShowLabels] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
-  const { layout, rawView, setLayout, rawSetView, needsReauth } = useUI(
+  const drafts = useDraftCounts();
+  const { layout, rawView, setLayout, rawSetView, needsReauth, collapsed, setCollapsed } = useUI(
     useShallow((s) => ({
       layout: s.layout,
       rawView: s.view,
       setLayout: s.setLayout,
       rawSetView: s.setView,
       needsReauth: !!s.reauth[account.id],
+      collapsed: s.sidebarCollapsed,
+      setCollapsed: s.setSidebarCollapsed,
     })),
   );
   const view = layout === 'classic' ? rawView : null;
@@ -149,9 +225,11 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
       <NavItem
         icon={ROLE_ICON[f.role]}
         label={f.name}
-        count={f.unread}
+        count={f.role === 'drafts' ? drafts[f.id] : f.unread}
+        dot={f.role !== 'drafts'}
         active={sameView(view, { kind: 'folder', folderId: f.id })}
         onClick={() => setView({ kind: 'folder', folderId: f.id })}
+        folder={f}
       />
     </motion.div>
   );
@@ -159,14 +237,15 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
   return (
     <div className="mt-4">
       <button
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-[11.5px] font-medium text-subtle hover:text-muted"
+        onClick={() => (collapsed ? setCollapsed(false) : setOpen(!open))}
+        title={collapsed ? account.email : undefined}
+        className="flex w-full items-center gap-1.5 whitespace-nowrap rounded py-1 pl-3.5 pr-2 text-[11.5px] font-medium text-subtle hover:text-muted"
       >
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: account.color }} />
-        <span className="truncate">{account.email}</span>
-        <ChevronRight className={cn('ml-auto h-3 w-3 transition-transform', open && 'rotate-90')} />
+        <span className="morph-label truncate">{account.email}</span>
+        <ChevronRight className={cn('morph-label ml-auto h-3 w-3 shrink-0 transition-transform', open && 'rotate-90')} />
       </button>
-      {needsReauth && (
+      <Collapsible open={needsReauth && !collapsed}>
         <button
           onClick={reconnect}
           disabled={reconnecting}
@@ -175,25 +254,40 @@ function AccountSection({ account, folders }: { account: Account; folders: Folde
           {reconnecting ? <Spinner className="h-3.5 w-3.5" /> : <TriangleAlert className="h-3.5 w-3.5" />}
           Reconnect account
         </button>
-      )}
-      <Collapsible open={open} className="mt-0.5 space-y-px">
-        {system.map(item)}
-        {labels.length > 0 && (
-          <>
-            <motion.div variants={ITEM_VARIANTS}>
-              <button
-                onClick={() => setShowLabels(!showLabels)}
-                className="flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-[13.5px] text-subtle hover:bg-hover"
-              >
-                <ChevronRight className={cn('h-4 w-4 transition-transform', showLabels && 'rotate-90')} />
-                {account.provider === 'gmail' ? 'Labels' : 'Folders'}
-              </button>
-            </motion.div>
-            <Collapsible open={showLabels} className="ml-3 space-y-px">
-              {labels.map(item)}
+      </Collapsible>
+      <Collapsible open={open || collapsed} className="mt-0.5 space-y-px">
+        {system.map((f) =>
+          f.role === 'inbox' ? (
+            <Collapsible key={f.id} open={!collapsed}>
+              {item(f)}
             </Collapsible>
-          </>
+          ) : (
+            item(f)
+          ),
         )}
+        <motion.div variants={ITEM_VARIANTS}>
+          <button
+            onClick={() => (collapsed ? setCollapsed(false) : setShowLabels(!showLabels))}
+            title={collapsed ? (account.provider === 'gmail' ? 'Labels' : 'Folders') : undefined}
+            className="group relative flex h-[30px] w-full items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 text-[13.5px] text-subtle hover:text-fg"
+          >
+            <span className="morph absolute inset-y-0 left-0 w-full rounded-md transition-colors group-hover:bg-hover group-data-[collapsed]/side:w-9" />
+            <span className="relative h-4 w-4 shrink-0">
+              <ChevronRight
+                className={cn('morph-label absolute inset-0 h-4 w-4 transition-transform', showLabels && 'rotate-90')}
+              />
+              <Tag className="morph-rail absolute inset-0 h-4 w-4" strokeWidth={1.8} />
+            </span>
+            <span className="morph-label relative">{account.provider === 'gmail' ? 'Labels' : 'Folders'}</span>
+            {labels.length > 0 && <span className="morph-label relative ml-auto text-xs tabular-nums">{labels.length}</span>}
+          </button>
+        </motion.div>
+        <Collapsible open={showLabels && !collapsed} className="ml-3 space-y-px">
+          {labels.map(item)}
+          <motion.div variants={ITEM_VARIANTS}>
+            <NewLabel account={account} />
+          </motion.div>
+        </Collapsible>
       </Collapsible>
     </div>
   );
@@ -220,17 +314,18 @@ function SyncStatus({ syncing, syncedAt }: { syncing: boolean; syncedAt: number 
         initial={{ opacity: 0, y: 3 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -3 }}
-        className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-subtle"
+        className="flex h-full min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-subtle"
+        title={label}
         aria-live="polite"
       >
-        {!syncing && <Check className="h-3 w-3" />}
-        {label}
+        {!syncing && <Check className="h-3 w-3 shrink-0" />}
+        <span className="truncate">{label}</span>
       </motion.span>
     </AnimatePresence>
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ width }: { width: number }) {
   const accounts = useAccounts() ?? [];
   const starred = useStarredCount();
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
@@ -245,6 +340,8 @@ export function Sidebar() {
     openComposer,
     openSettings,
     setPaletteOpen,
+    collapsed,
+    setCollapsed,
   } = useUI(
     useShallow((s) => ({
       layout: s.layout,
@@ -257,6 +354,8 @@ export function Sidebar() {
       openComposer: s.openComposer,
       openSettings: s.openSettings,
       setPaletteOpen: s.setPaletteOpen,
+      collapsed: s.sidebarCollapsed,
+      setCollapsed: s.setSidebarCollapsed,
     })),
   );
   const view = layout === 'classic' ? rawView : null;
@@ -266,30 +365,48 @@ export function Sidebar() {
   };
   const inboxUnread = folders.filter((f) => f.role === 'inbox').reduce((n, f) => n + (f.unread ?? 0), 0);
 
+  // Fixed-width content: everything sits on a 28px icon column, so the rail is just the clipped left edge.
+  const row = width >= 128;
+  const status = row && width >= 196;
+  const slot = (i: number) =>
+    collapsed
+      ? { left: 12, top: 8 + i * 36 }
+      : row
+        ? { left: width - 12 - (3 - i) * 32 - (2 - i) * 4, top: 8 }
+        : { left: width - 44, top: 8 + i * 36 };
+
   return (
-    <aside className="flex h-full flex-col">
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-3 pt-4">
-        <div className="col-start-2 flex items-center gap-2">
+    <aside data-collapsed={collapsed || undefined} className="group/side flex h-full flex-col" style={{ width }}>
+      <div className="relative h-[60px] shrink-0">
+        <div className="morph-label absolute inset-x-12 top-4 flex h-8 items-center justify-center gap-2">
           <Logo open={folders.length > 0 && inboxUnread === 0} />
           <Wordmark className="h-[26px]" />
         </div>
-        <IconButton label="New message" shortcut="C" className="justify-self-end" onClick={() => openComposer()}>
+        <IconButton
+          label="New message"
+          shortcut="C"
+          className="morph absolute top-4"
+          style={{ left: collapsed ? 12 : width - 48 }}
+          onClick={() => openComposer()}
+        >
           <SquarePen />
         </IconButton>
       </div>
 
       <button
         onClick={() => setPaletteOpen(true)}
-        className="mx-3 mb-3 flex items-center gap-2 whitespace-nowrap rounded-lg border border-[var(--glass-border)] bg-bg px-2.5 py-1.5 text-[13px] text-subtle shadow-xs backdrop-blur transition-colors hover:text-muted"
+        title={collapsed ? `Search  ${modKey}K` : undefined}
+        style={{ width: collapsed ? 32 : width - 24 }}
+        className="morph mb-3 ml-3 flex h-8 shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-[var(--glass-border)] bg-bg px-2 text-[13px] text-subtle shadow-xs backdrop-blur transition-colors hover:text-muted group-data-[collapsed]/side:border-transparent group-data-[collapsed]/side:bg-transparent group-data-[collapsed]/side:shadow-none group-data-[collapsed]/side:hover:bg-hover"
       >
         <Search className="h-3.5 w-3.5 shrink-0" />
-        <span className="truncate">Search…</span>
-        <span className="ml-auto">
+        <span className="morph-label truncate">Search…</span>
+        <span className="morph-label ml-auto">
           <Kbd>{modKey}K</Kbd>
         </span>
       </button>
 
-      <motion.nav layoutScroll className="flex-1 overflow-y-auto px-2 pb-4">
+      <motion.nav layoutScroll className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 pb-4">
         <div className="space-y-px">
           {homeLayout !== 'classic' && (
             <NavItem
@@ -316,6 +433,7 @@ export function Sidebar() {
             icon={Star}
             label="Starred"
             count={starred}
+            dot={false}
             active={sameView(view, { kind: 'starred' })}
             onClick={() => setView({ kind: 'starred' })}
           />
@@ -325,13 +443,29 @@ export function Sidebar() {
         ))}
       </motion.nav>
 
-      <footer className="flex items-center gap-1 border-t border-border px-3 py-2">
-        <SyncStatus syncing={syncing} syncedAt={syncedAt} />
-        <IconButton label="Sync now" className="ml-auto" onClick={() => void syncAll()}>
+      <footer className="morph relative shrink-0 border-t border-border" style={{ height: collapsed || !row ? 120 : 48 }}>
+        {status && (
+          <div className="morph-label absolute left-3 top-2 h-8" style={{ width: width - 24 - 104 - 8 }}>
+            <SyncStatus syncing={syncing} syncedAt={syncedAt} />
+          </div>
+        )}
+        <IconButton label="Sync now" className="morph absolute" style={slot(0)} onClick={() => void syncAll()}>
           <RefreshCw className={cn(syncing && 'animate-spin')} />
         </IconButton>
-        <IconButton label="Settings" onClick={() => openSettings()}>
+        <IconButton label="Settings" className="morph absolute" style={slot(1)} onClick={() => openSettings()}>
           <SettingsIcon />
+        </IconButton>
+        <IconButton
+          label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          shortcut={`${modKey}\\`}
+          className="morph absolute"
+          style={slot(2)}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          <span className="relative h-4 w-4">
+            <PanelLeftClose className="morph-label absolute inset-0" />
+            <PanelLeftOpen className="morph-rail absolute inset-0" />
+          </span>
         </IconButton>
       </footer>
     </aside>

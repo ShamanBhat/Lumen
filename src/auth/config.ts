@@ -6,7 +6,7 @@ export const GOOGLE = {
   authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
   tokenUrl: 'https://oauth2.googleapis.com/token',
   userInfoUrl: 'https://www.googleapis.com/oauth2/v3/userinfo',
-  scopes: ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.modify'],
+  scopes: ['openid', 'email', 'profile', 'https://mail.google.com/'],
   webClientId: env.VITE_GOOGLE_WEB_CLIENT_ID,
   desktopClientId: env.VITE_GOOGLE_DESKTOP_CLIENT_ID,
   // Google documents installed-app client secrets as non-confidential; PKCE is what protects the flow.

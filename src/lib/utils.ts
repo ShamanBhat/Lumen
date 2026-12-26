@@ -74,7 +74,9 @@ export function formatAddressPlain(a: Address): string {
 }
 
 export function initials(a: Address): string {
-  const parts = displayName(a).split(/[\s._-]+/).filter(Boolean);
+  const parts = displayName(a)
+    .split(/[\s._-]+/)
+    .filter(Boolean);
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
 
@@ -112,7 +114,10 @@ export function htmlToText(html: string): string {
   doc.querySelectorAll('style,script,head').forEach((n) => n.remove());
   doc.querySelectorAll('br').forEach((n) => n.replaceWith('\n'));
   doc.querySelectorAll('p,div,li,tr,h1,h2,h3,blockquote').forEach((n) => n.append('\n'));
-  return (doc.body.textContent ?? '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return (doc.body.textContent ?? '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export function formatListDate(ts: number): string {

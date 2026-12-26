@@ -1,11 +1,27 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { Check, KeyRound, Keyboard, Monitor, Moon, Palette, Plus, Sparkles, Sun, TriangleAlert, Users, X } from 'lucide-react';
+import {
+  Check,
+  Cpu,
+  KeyRound,
+  Keyboard,
+  Monitor,
+  Moon,
+  Palette,
+  Plus,
+  Server,
+  Sparkles,
+  Sun,
+  TriangleAlert,
+  Users,
+  X,
+} from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { addAccount, reconnectAccount, removeAccount } from '@/auth/accounts';
 import { providerConfigured } from '@/auth/config';
 import { setApiKey } from '@/ai/anthropic';
 import { Button, Kbd, Spinner, modKey } from '@/components/ui';
+import { LocalModelPanel, OllamaPanel } from './AiSetupDialog';
 import { useAccounts, useSky } from '@/hooks/data';
 import type { Sky } from '@/lib/sun';
 import type { Account, ProviderKind } from '@/lib/types';
@@ -13,7 +29,7 @@ import { ACCENTS, isHexColor, PALETTES, readableOn, type PaletteId } from '@/lib
 import { LAYOUTS } from '@/lib/layouts';
 import { cn, errorMessage } from '@/lib/utils';
 import { isTauri } from '@/platform';
-import { toast, useUI, type Density, type Layout, type SettingsTab, type Theme } from '@/store/ui';
+import { toast, useUI, type AiProvider, type Density, type Layout, type SettingsTab, type Theme } from '@/store/ui';
 
 const TABS: { id: SettingsTab; label: string; icon: typeof Users }[] = [
   { id: 'accounts', label: 'Accounts', icon: Users },
@@ -450,9 +466,20 @@ function AppearanceTab() {
 }
 
 function AiTab() {
-  const { hasKey, model, setModel } = useUI(
-    useShallow((s) => ({ hasKey: s.hasAiKey, model: s.aiModel, setModel: s.setAiModel })),
+  const { hasKey, model, setModel, provider, setProvider } = useUI(
+    useShallow((s) => ({
+      hasKey: s.hasAiKey,
+      model: s.aiModel,
+      setModel: s.setAiModel,
+      provider: s.aiProvider,
+      setProvider: s.setAiProvider,
+    })),
   );
+  const providers: { id: AiProvider; label: string; icon: typeof Users }[] = [
+    { id: 'local', label: 'On this device', icon: Cpu },
+    { id: 'ollama', label: 'Ollama', icon: Server },
+    { id: 'claude', label: 'Claude', icon: KeyRound },
+  ];
   const [key, setKey] = useState('');
   const save = async () => {
     const trimmed = key.trim();
@@ -464,41 +491,78 @@ function AiTab() {
   return (
     <div className="space-y-8">
       <Section
-        title="Anthropic API key"
-        description={`Bring your own key. It's stored ${isTauri ? 'in your system keychain' : 'for this browser session only'} and sent only to api.anthropic.com.`}
+        title="Provider"
+        description="Runs summaries, suggested replies, writing help, auto-sort and the daily brief. Local options keep your email on this computer."
       >
-        {hasKey ? (
-          <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3 text-[13px]">
-            <KeyRound className="h-4 w-4 text-emerald-500" />
-            Key saved
-            <Button variant="ghost" className="ml-auto" onClick={() => void setApiKey(null)}>
-              Remove
-            </Button>
-          </div>
-        ) : (
-          <div className="flex gap-2">
+        <div className="inline-flex rounded-xl border border-border bg-hover p-1">
+          {providers.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => setProvider(p.id)}
+              className={cn(
+                'flex h-8 items-center gap-2 rounded-lg px-4 text-[13px] font-medium transition-all active:scale-[0.98]',
+                provider === p.id ? 'bg-elevated text-fg shadow-sm' : 'text-muted hover:text-fg',
+              )}
+            >
+              <p.icon className="h-4 w-4" />
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </Section>
+      {provider === 'local' && (
+        <Section
+          title="On-device model"
+          description="Runs in Lumen on your graphics card (WebGPU). Nothing is sent anywhere; answers are simpler than Claude's."
+        >
+          <LocalModelPanel />
+        </Section>
+      )}
+      {provider === 'ollama' && (
+        <Section title="Ollama" description="Uses a model from the Ollama app on this computer.">
+          <OllamaPanel />
+        </Section>
+      )}
+      {provider === 'claude' && (
+        <>
+          <Section
+            title="Anthropic API key"
+            description={`Bring your own key. It's stored ${isTauri ? 'in your system keychain' : 'for this browser session only'} and sent only to api.anthropic.com.`}
+          >
+            {hasKey ? (
+              <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3 text-[13px]">
+                <KeyRound className="h-4 w-4 text-emerald-500" />
+                Key saved
+                <Button variant="ghost" className="ml-auto" onClick={() => void setApiKey(null)}>
+                  Remove
+                </Button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void save()}
+                  placeholder="sk-ant-…"
+                  autoComplete="off"
+                  className="h-9 flex-1 rounded-lg border border-border bg-bg px-3 text-[13px] outline-none focus:ring-2 focus:ring-accent/40"
+                />
+                <Button variant="primary" className="h-9" onClick={() => void save()}>
+                  Save
+                </Button>
+              </div>
+            )}
+          </Section>
+          <Section title="Model" description="Used for summaries, smart replies and writing help.">
             <input
-              type="password"
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void save()}
-              placeholder="sk-ant-…"
-              autoComplete="off"
-              className="h-9 flex-1 rounded-lg border border-border bg-bg px-3 text-[13px] outline-none focus:ring-2 focus:ring-accent/40"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              className="h-9 w-full max-w-xs rounded-lg border border-border bg-bg px-3 font-mono text-[12.5px] outline-none focus:ring-2 focus:ring-accent/40"
             />
-            <Button variant="primary" className="h-9" onClick={() => void save()}>
-              Save
-            </Button>
-          </div>
-        )}
-      </Section>
-      <Section title="Model" description="Used for summaries, smart replies and writing help.">
-        <input
-          value={model}
-          onChange={(e) => setModel(e.target.value)}
-          className="h-9 w-full max-w-xs rounded-lg border border-border bg-bg px-3 font-mono text-[12.5px] outline-none focus:ring-2 focus:ring-accent/40"
-        />
-      </Section>
+          </Section>
+        </>
+      )}
     </div>
   );
 }
@@ -508,13 +572,18 @@ const SHORTCUTS: [string, string][] = [
   ['C', 'Compose'],
   ['K / J', 'Next / previous conversation'],
   ['→ / ←', 'Next / previous card in Focus'],
-  ['E', 'Archive'],
-  ['Delete / #', 'Delete'],
+  ['E', 'Archive (in Trash: move to Inbox)'],
+  ['Delete / #', 'Delete (in Trash: delete forever)'],
   ['S', 'Star / unstar'],
   ['U', 'Mark read / unread'],
   ['R', 'Reply'],
   ['A', 'Reply all'],
   ['F', 'Forward'],
+  ['X', 'Select / deselect conversation'],
+  [`${modKey}A`, 'Select all'],
+  ['L', 'Label'],
+  ['M', 'Move to folder'],
+  [`${modKey}\\`, 'Collapse / expand sidebar'],
   ['/', 'Search'],
   ['G then I', 'Go to inbox'],
   ['G then S', 'Go to starred'],

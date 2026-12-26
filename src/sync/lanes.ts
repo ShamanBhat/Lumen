@@ -1,8 +1,8 @@
-import { classifyThreads, type TriageLabel } from '@/ai/anthropic';
+import { classifyThreads, type TriageLabel } from '@/ai';
 import { db, type Lane, type LaneRow } from '@/db';
 import type { Thread } from '@/lib/types';
 import { displayName, errorMessage } from '@/lib/utils';
-import { toast, useUI } from '@/store/ui';
+import { aiReady, toast, useUI } from '@/store/ui';
 import { runThreadAction } from './actions';
 import { applyThreadAction } from './outbox';
 import { heuristicLabel } from './triage';
@@ -51,14 +51,35 @@ export async function moveToLane(thread: Thread, lane: Lane, opts: { silent?: bo
   }
 }
 
-/** Sorts untriaged inbox threads into lanes, with AI when a key is configured. */
+/** Moves the multi-selection with one undo toast. */
+export async function moveManyToLane(threads: Thread[], lane: Lane) {
+  if (threads.length === 1) return moveToLane(threads[0], lane);
+  const rows = await db.lanes.bulkGet(threads.map((t) => t.id));
+  const prev = threads.map((t, i) => resolveLane(t, rows[i]));
+  await Promise.all(threads.map((t) => moveToLane(t, lane, { silent: true })));
+  toast(`${threads.length} conversations moved to ${laneTitle(lane)}`, {
+    action: {
+      label: 'Undo',
+      run: async () => {
+        for (const [i, t] of threads.entries()) {
+          const current = await db.threads.get(t.id);
+          if (current) await moveToLane(current, prev[i], { silent: true });
+        }
+      },
+    },
+  });
+}
+
+/** Sorts untriaged inbox threads into lanes, with AI when it's set up, otherwise (or if it fails) with rules. */
 export async function autoSort(inbox: Thread[]) {
   const batch = inbox.slice(0, 30);
   if (!batch.length) return toast('Inbox is already sorted ✨');
   const accounts = new Map((await db.accounts.toArray()).map((a) => [a.id, a.email.toLowerCase()]));
-  const useAi = useUI.getState().hasAiKey;
+  const heuristics = () => batch.map((t) => heuristicLabel(t, accounts.get(t.accountId) ?? ''));
+  let useAi = aiReady(useUI.getState());
 
   let labels: TriageLabel[];
+  let failed = '';
   try {
     labels = useAi
       ? await classifyThreads(
@@ -72,9 +93,11 @@ export async function autoSort(inbox: Thread[]) {
             };
           }),
         )
-      : batch.map((t) => heuristicLabel(t, accounts.get(t.accountId) ?? ''));
+      : heuristics();
   } catch (e) {
-    return toast(`Auto-sort failed: ${errorMessage(e)}`, { tone: 'error' });
+    failed = errorMessage(e);
+    useAi = false;
+    labels = heuristics();
   }
 
   const rows: LaneRow[] = [];
@@ -83,7 +106,8 @@ export async function autoSort(inbox: Thread[]) {
     if (label !== 'keep') rows.push({ threadId: t.id, accountId: t.accountId, lane: label, updatedAt: Date.now() });
   });
   await db.lanes.bulkPut(rows);
-  toast(`Sorted ${rows.length} of ${batch.length} conversations${useAi ? ' with AI' : ''}`, {
+  const how = useAi ? ' with AI' : failed ? ` with rules (AI failed: ${failed})` : ' with rules';
+  toast(`Sorted ${rows.length} of ${batch.length} conversations${how}`, {
     action: { label: 'Undo', run: () => void db.lanes.bulkDelete(rows.map((r) => r.threadId)) },
   });
 }

@@ -1,17 +1,20 @@
+import { useDraggable } from '@dnd-kit/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, CircleDot, Mail, MailOpen, Paperclip, Search, Star, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, CircleDot, Mail, MailOpen, Paperclip, Search, Star, Tag, X } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { IconButton, Spinner, StarBadge, StarIcon } from '@/components/ui';
 import { db } from '@/db';
-import { useAccounts, useThreadList, useViewSynced } from '@/hooks/data';
+import { dragSet, type DragData } from '@/features/dnd/MailDnd';
+import { useAccounts, useThreadList, useTrashIds, useViewSynced } from '@/hooks/data';
 import type { Account, Thread } from '@/lib/types';
 import { MOTION } from '@/lib/motion';
+import { addRange, rangeSelect, toggleId } from '@/lib/selection';
 import { cn, displayName, formatListDate } from '@/lib/utils';
 import { useUI, type Density, type Filters } from '@/store/ui';
-import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
+import { restoreFromTrash, runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { ensureFolderSynced, loadMore, remoteSearch } from '@/sync/engine';
 
 const ROW_HEIGHT: Record<Density, number> = { compact: 64, comfortable: 92, roomy: 112 };
@@ -49,47 +52,113 @@ function ThreadRow({
   thread,
   account,
   selected,
+  checked,
+  selecting,
+  dragThreads,
   showAccount,
   density,
-  onSelect,
+  inTrash,
+  onPick,
 }: {
   thread: Thread;
   account?: Account;
   selected: boolean;
+  checked: boolean;
+  selecting: boolean;
+  dragThreads: () => Thread[];
   showAccount: boolean;
   density: Density;
-  onSelect: () => void;
+  inTrash: boolean;
+  onPick: (e: MouseEvent, viaCheckbox?: boolean) => void;
 }) {
+  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({
+    id: `thread:${thread.id}`,
+    data: { type: 'threads', source: 'list', threads: dragThreads() } satisfies DragData,
+  });
   return (
     <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      role="option"
+      aria-selected={selected || checked}
+      tabIndex={-1}
       data-thread-id={thread.id}
-      onClick={onSelect}
+      onClick={(e) => onPick(e)}
       style={{ height: ROW_HEIGHT[density] - ROW_GAP }}
       className={cn(
-        'group relative mx-2 flex cursor-default flex-col justify-center gap-0.5 rounded-lg px-3 transition-colors',
-        selected ? 'bg-selected' : 'hover:bg-hover',
+        'group relative mx-2 flex cursor-default flex-col justify-center gap-0.5 rounded-lg px-3 outline-none transition-[background-color,opacity]',
+        checked
+          ? 'bg-accent/[0.16] ring-1 ring-inset ring-accent/30'
+          : selected
+            ? 'bg-selected'
+            : thread.unread
+              ? 'bg-accent/[0.07] hover:bg-accent/[0.12]'
+              : 'hover:bg-hover',
+        isDragging && 'opacity-40',
       )}
     >
-      {showAccount && account && (
-        <span className="absolute left-0 top-3 h-[calc(100%-24px)] w-[3px] rounded-full" style={{ background: account.color }} />
-      )}
+      {thread.unread && <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-accent" />}
       <div className="flex items-center gap-2">
-        <span className={cn('h-2 w-2 shrink-0 rounded-full', thread.unread ? 'bg-accent' : 'bg-transparent')} />
-        <span className={cn('truncate text-[13.5px]', thread.unread ? 'font-semibold text-fg' : 'font-medium text-fg/85')}>
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={checked}
+          aria-label={checked ? 'Deselect' : 'Select'}
+          title="Select (X)"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onPick(e, true);
+          }}
+          className="relative -mx-1 grid h-4 w-4 shrink-0 place-items-center active:scale-95"
+        >
+          <span
+            className={cn(
+              'h-2 w-2 rounded-full transition-opacity',
+              thread.unread ? 'bg-accent' : 'bg-transparent',
+              checked || selecting ? 'opacity-0' : 'group-hover:opacity-0',
+            )}
+          />
+          <span
+            className={cn(
+              'absolute inset-0 grid place-items-center rounded-[5px] border transition',
+              checked ? 'border-accent bg-accent text-[var(--accent-fg)]' : 'border-fg/25 bg-elevated hover:border-accent/60',
+              checked || selecting ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+            )}
+          >
+            {checked && <Check className="h-3 w-3" strokeWidth={3} />}
+          </span>
+        </button>
+        <span className={cn('truncate text-[13.5px]', thread.unread ? 'font-bold text-fg' : 'font-normal text-fg/60')}>
           {senders(thread, account?.email.toLowerCase())}
         </span>
         {thread.messageCount > 1 && <span className="text-xs text-subtle">{thread.messageCount}</span>}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-subtle transition-opacity group-focus-within:opacity-0 group-hover:opacity-0">
+        <span
+          className={cn(
+            'ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums transition-opacity group-focus-within:opacity-0 group-hover:opacity-0',
+            thread.unread ? 'font-medium text-accent' : 'text-subtle',
+          )}
+        >
           {thread.hasAttachments && <Paperclip className="h-3 w-3" />}
           <StarBadge starred={thread.starred} />
+          {showAccount && account && (
+            <span title={account.email} className="h-1.5 w-1.5 rounded-full" style={{ background: account.color }} />
+          )}
           {formatListDate(thread.date)}
         </span>
       </div>
-      <div className={cn('truncate pl-4 text-[13px]', thread.unread ? 'font-medium text-fg' : 'text-fg/80')}>
+      <div className={cn('truncate pl-4 text-[13px]', thread.unread ? 'font-semibold text-fg' : 'text-fg/55')}>
         {thread.subject}
       </div>
       {density !== 'compact' && (
-        <div className={cn('pl-4 text-[12.5px] text-muted', density === 'roomy' ? 'line-clamp-2' : 'line-clamp-1')}>
+        <div
+          className={cn(
+            'pl-4 text-[12.5px]',
+            thread.unread ? 'text-muted' : 'text-muted/70',
+            density === 'roomy' ? 'line-clamp-2' : 'line-clamp-1',
+          )}
+        >
           {thread.snippet}
         </div>
       )}
@@ -97,10 +166,17 @@ function ThreadRow({
       <div
         className="pointer-events-none absolute right-2 top-2 flex translate-y-0.5 items-center rounded-md border border-border bg-elevated opacity-0 shadow-sm transition group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100"
         onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
       >
-        <IconButton label="Archive" shortcut="E" className="h-7 w-7" onClick={() => runThreadAction(thread, 'archive')}>
-          <Archive />
-        </IconButton>
+        {inTrash ? (
+          <IconButton label="Move to Inbox" shortcut="E" className="h-7 w-7" onClick={() => restoreFromTrash(thread)}>
+            <ArchiveRestore />
+          </IconButton>
+        ) : (
+          <IconButton label="Archive" shortcut="E" className="h-7 w-7" onClick={() => runThreadAction(thread, 'archive')}>
+            <Archive />
+          </IconButton>
+        )}
         <IconButton
           label={thread.starred ? 'Unstar' : 'Star'}
           shortcut="S"
@@ -117,6 +193,14 @@ function ThreadRow({
         >
           {thread.unread ? <MailOpen /> : <Mail />}
         </IconButton>
+        <IconButton
+          label="Label or move"
+          shortcut="L"
+          className="h-7 w-7"
+          onClick={() => useUI.getState().openLabelMenu({ mode: 'label', threadIds: [thread.id] })}
+        >
+          <Tag />
+        </IconButton>
       </div>
     </div>
   );
@@ -130,6 +214,7 @@ const FILTERS: { key: keyof Filters; label: string; icon: typeof Star }[] = [
 
 export function ThreadList() {
   const threads = useThreadList();
+  const trashIds = useTrashIds();
   const accounts = useAccounts() ?? [];
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const ui = useUI(
@@ -147,8 +232,10 @@ export function ThreadList() {
       toggleFilter: s.toggleFilter,
       setVisibleIds: s.setVisibleIds,
       density: s.density,
+      selectedIds: s.selectedIds,
     })),
   );
+  const checkedIds = useMemo(() => new Set(ui.selectedIds), [ui.selectedIds]);
   const synced = useViewSynced(ui.view);
   const folderName = useLiveQuery(
     async () => (ui.view.kind === 'folder' ? (await db.folders.get(ui.view.folderId))?.name : undefined),
@@ -218,6 +305,33 @@ export function ThreadList() {
 
   const unreadCount = rows.filter((t) => t.unread).length;
   const loading = !threads || (!rows.length && synced === false && !ui.query && ui.searchResults === null);
+
+  // Click opens; Ctrl/Cmd-click or the checkbox toggles; Shift-click selects a range from the anchor.
+  const pick = (t: Thread, e: MouseEvent, viaCheckbox = false) => {
+    const s = useUI.getState();
+    if (e.shiftKey) {
+      const anchor = s.selectAnchor ?? s.selectedThreadId;
+      const base = s.selectedIds.length || !s.selectedThreadId ? s.selectedIds : [s.selectedThreadId];
+      s.setSelection(
+        addRange(
+          base,
+          rangeSelect(
+            rows.map((r) => r.id),
+            anchor,
+            t.id,
+          ),
+        ),
+        anchor ?? t.id,
+      );
+      window.getSelection()?.removeAllRanges();
+    } else if (viaCheckbox || e.metaKey || e.ctrlKey) {
+      const withOpen = !viaCheckbox && !s.selectedIds.length && s.selectedThreadId && s.selectedThreadId !== t.id;
+      s.setSelection(toggleId(withOpen ? [s.selectedThreadId!] : s.selectedIds, t.id), t.id);
+    } else {
+      if (s.selectedIds.length) s.clearSelection();
+      s.select(t.id);
+    }
+  };
 
   return (
     <section className="flex h-full flex-col">
@@ -299,9 +413,13 @@ export function ThreadList() {
                       thread={t}
                       account={accountById.get(t.accountId)}
                       selected={t.id === ui.selectedThreadId}
+                      checked={checkedIds.has(t.id)}
+                      selecting={checkedIds.size > 0}
+                      dragThreads={() => (checkedIds.has(t.id) ? dragSet(t, rows) : [t])}
                       showAccount={accounts.length > 1 && ui.view.kind !== 'folder'}
                       density={ui.density}
-                      onSelect={() => ui.select(t.id)}
+                      inTrash={t.folderKeys.some((k) => trashIds.has(k))}
+                      onPick={(e, viaCheckbox) => pick(t, e, viaCheckbox)}
                     />
                   </motion.div>
                 </div>

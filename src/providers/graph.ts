@@ -1,8 +1,19 @@
 import { b64ToBytes } from '@/lib/encoding';
-import type { Account, Address, AttachmentMeta, Draft, Folder, FolderRole, Message, Thread, ThreadAction } from '@/lib/types';
+import type {
+  Account,
+  Address,
+  AttachmentMeta,
+  Draft,
+  Folder,
+  FolderRole,
+  LabelChange,
+  Message,
+  Thread,
+  ThreadAction,
+} from '@/lib/types';
 import { fkey, mapLimit, uniq, uniqByLast } from '@/lib/utils';
-import { request, type TokenGetter } from './http';
-import type { MailProvider, ThreadPage } from './types';
+import { HttpError, request, type TokenGetter } from './http';
+import type { MailProvider, PurgeRef, SendResult, ThreadPage } from './types';
 
 const BASE = 'https://graph.microsoft.com/v1.0/me';
 const WELL_KNOWN: [string, FolderRole][] = [
@@ -27,6 +38,7 @@ interface GMsg {
   from?: GRecipient;
   toRecipients?: GRecipient[];
   ccRecipients?: GRecipient[];
+  bccRecipients?: GRecipient[];
   receivedDateTime: string;
   isRead: boolean;
   flag?: { flagStatus: string };
@@ -57,6 +69,8 @@ const enc = encodeURIComponent;
 export class GraphProvider implements MailProvider {
   readonly completeThreads = false;
   private roles?: Promise<Map<string, FolderRole>>;
+  /** Attachment names last uploaded per draft, so autosave only re-uploads when they change. */
+  private draftFiles = new Map<string, string>();
 
   constructor(
     private account: Account,
@@ -110,7 +124,7 @@ export class GraphProvider implements MailProvider {
         remoteId: f.id,
         name: f.displayName,
         role,
-        unread: role === 'inbox' ? f.unreadItemCount : undefined,
+        unread: role === 'inbox' || role === 'spam' ? f.unreadItemCount : undefined,
       };
     });
   }
@@ -228,13 +242,29 @@ export class GraphProvider implements MailProvider {
     }
   }
 
-  async send(d: Draft): Promise<void> {
-    const attachments = d.attachments.map((a) => ({
-      '@odata.type': '#microsoft.graph.fileAttachment',
-      name: a.filename,
-      contentType: a.mimeType,
-      contentBytes: a.base64,
-    }));
+  async purge(ref: PurgeRef): Promise<void> {
+    await mapLimit(ref.messageRemoteIds, 4, (id) =>
+      this.call(`/messages/${enc(id)}`, { method: 'DELETE' }).catch((e: unknown) => {
+        if (!(e instanceof HttpError && e.status === 404)) throw e;
+      }),
+    );
+  }
+
+  async send(d: Draft, draftId?: string): Promise<SendResult> {
+    let id: string;
+    try {
+      id = await this.saveDraft(d, draftId);
+    } catch (e) {
+      if (!(draftId && e instanceof HttpError && e.status === 404)) throw e;
+      id = await this.saveDraft(d);
+    }
+    const { conversationId } = await this.call<{ conversationId?: string }>(`/messages/${enc(id)}?$select=conversationId`);
+    await this.call(`/messages/${enc(id)}/send`, { method: 'POST' });
+    this.draftFiles.delete(id);
+    return { threadRemoteId: conversationId };
+  }
+
+  async saveDraft(d: Draft, draftId?: string): Promise<string> {
     const message = {
       subject: d.subject,
       body: { contentType: 'HTML', content: d.html },
@@ -242,24 +272,93 @@ export class GraphProvider implements MailProvider {
       ccRecipients: recipients(d.cc),
       bccRecipients: recipients(d.bcc),
     };
-
-    if (d.replyTo) {
-      const draft = await this.call<{ id: string }>(`/messages/${enc(d.replyTo.messageRemoteId)}/createReply`, {
-        method: 'POST',
-        body: '{}',
-      });
-      await this.call(`/messages/${enc(draft.id)}`, { method: 'PATCH', body: JSON.stringify(message) });
-      for (const a of attachments) {
-        await this.call(`/messages/${enc(draft.id)}/attachments`, { method: 'POST', body: JSON.stringify(a) });
-      }
-      await this.call(`/messages/${enc(draft.id)}/send`, { method: 'POST' });
-      return;
+    let id = draftId;
+    if (id) {
+      await this.call(`/messages/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(message) });
+    } else if (d.replyTo?.messageRemoteId) {
+      id = (
+        await this.call<{ id: string }>(`/messages/${enc(d.replyTo.messageRemoteId)}/createReply`, { method: 'POST', body: '{}' })
+      ).id;
+      await this.call(`/messages/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(message) });
+    } else {
+      id = (await this.call<{ id: string }>('/messages', { method: 'POST', body: JSON.stringify(message) })).id;
     }
+    const files = d.attachments.map((a) => `${a.filename}:${a.base64.length}`).join('|');
+    if ((this.draftFiles.get(id) ?? '') !== files) {
+      const draft = id;
+      if (draftId) {
+        const { value } = await this.call<GList<{ id: string }>>(`/messages/${enc(draft)}/attachments?$select=id`);
+        await mapLimit(value, 4, (a) => this.call(`/messages/${enc(draft)}/attachments/${enc(a.id)}`, { method: 'DELETE' }));
+      }
+      for (const a of d.attachments) {
+        await this.call(`/messages/${enc(draft)}/attachments`, {
+          method: 'POST',
+          body: JSON.stringify({
+            '@odata.type': '#microsoft.graph.fileAttachment',
+            name: a.filename,
+            contentType: a.mimeType,
+            contentBytes: a.base64,
+          }),
+        });
+      }
+      this.draftFiles.set(draft, files);
+    }
+    return id;
+  }
 
-    await this.call('/sendMail', {
+  async deleteDraft(draftId: string): Promise<void> {
+    this.draftFiles.delete(draftId);
+    try {
+      await this.call(`/messages/${enc(draftId)}`, { method: 'DELETE' });
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 404)) throw e;
+    }
+  }
+
+  async getDraft(thread: Thread): Promise<{ draftId: string; draft: Draft } | null> {
+    const filter = `conversationId eq '${thread.remoteId.replace(/'/g, "''")}'`;
+    const res = await this.call<GList<GMsg & { isDraft?: boolean }>>(
+      `/mailFolders/drafts/messages?${qs({ $filter: filter, $top: '10', $select: `${LIST_SELECT},ccRecipients,bccRecipients,body,isDraft` })}`,
+    );
+    const m = res.value
+      .filter((x) => x.isDraft !== false)
+      .sort((a, b) => b.receivedDateTime.localeCompare(a.receivedDateTime))[0];
+    if (!m) return null;
+    const attachments = m.hasAttachments
+      ? (await this.call<GList<GAttachment>>(`/messages/${enc(m.id)}/attachments`)).value
+          .filter((a) => !a.isInline && a.contentBytes)
+          .map((a) => ({ filename: a.name, mimeType: a.contentType, base64: a.contentBytes! }))
+      : [];
+    this.draftFiles.set(m.id, attachments.map((a) => `${a.filename}:${a.base64.length}`).join('|'));
+    const html = m.body?.contentType === 'html' ? m.body.content : (m.body?.content ?? '').replace(/\n/g, '<br>');
+    return {
+      draftId: m.id,
+      draft: {
+        accountId: this.account.id,
+        to: (m.toRecipients ?? []).map(addr),
+        cc: (m.ccRecipients ?? []).map(addr),
+        bcc: (m.bccRecipients ?? []).map(addr),
+        subject: m.subject ?? '',
+        html,
+        text: m.bodyPreview ?? '',
+        attachments,
+      },
+    };
+  }
+
+  async createFolder(name: string): Promise<Folder> {
+    const f = await this.call<{ id: string; displayName: string }>('/mailFolders', {
       method: 'POST',
-      body: JSON.stringify({ message: { ...message, attachments }, saveToSentItems: true }),
+      body: JSON.stringify({ displayName: name }),
     });
+    return { id: this.key(f.id), accountId: this.account.id, remoteId: f.id, name: f.displayName, role: 'custom' };
+  }
+
+  async label(thread: Thread, change: LabelChange): Promise<void> {
+    const destinationId = change.mode === 'remove' ? 'inbox' : change.folderRemoteId;
+    await mapLimit(thread.messageRemoteIds, 4, (id) =>
+      this.call(`/messages/${enc(id)}/move`, { method: 'POST', body: JSON.stringify({ destinationId }) }),
+    );
   }
 
   async getAttachment(message: Message, att: AttachmentMeta): Promise<Blob> {

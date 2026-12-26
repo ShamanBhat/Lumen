@@ -378,6 +378,45 @@ export function createDemoThreads(now = Date.now()): DemoThread[] {
         },
       ],
     ),
+    t(
+      'spam-prize',
+      'Congratulations!!! You have been selected',
+      ['SPAM', 'UNREAD'],
+      [
+        {
+          from: { name: 'Prize Department', email: 'winner@lucky-draw.example' },
+          to: [me],
+          date: ago(45),
+          text: `Dear valued customer,\n\nYou have been selected to receive a $1,000 gift card. Reply with your bank details within 24 hours to claim it.`,
+        },
+      ],
+    ),
+    t(
+      'spam-crypto',
+      'Double your crypto in 7 days',
+      ['SPAM', 'UNREAD'],
+      [
+        {
+          from: { name: 'Crypto Wealth', email: 'invest@moonshot.example' },
+          to: [me],
+          date: ago(60 * 5),
+          text: `Guaranteed returns. No risk. Limited spots left, act now!`,
+        },
+      ],
+    ),
+    t(
+      'spam-pharmacy',
+      'Cheap meds, no prescription',
+      ['SPAM'],
+      [
+        {
+          from: { name: 'Online Pharmacy', email: 'sales@pills.example' },
+          to: [me],
+          date: ago(60 * 26),
+          text: `Best prices online. Discreet shipping worldwide.`,
+        },
+      ],
+    ),
   ];
 }
 

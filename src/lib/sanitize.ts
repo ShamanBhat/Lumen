@@ -17,7 +17,21 @@ function ensureHooks() {
 export function sanitizeEmail(html: string): string {
   ensureHooks();
   return DOMPurify.sanitize(html, {
-    FORBID_TAGS: ['script', 'iframe', 'frame', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'base', 'meta', 'link'],
+    FORBID_TAGS: [
+      'script',
+      'iframe',
+      'frame',
+      'object',
+      'embed',
+      'form',
+      'input',
+      'button',
+      'textarea',
+      'select',
+      'base',
+      'meta',
+      'link',
+    ],
     FORBID_ATTR: ['srcset', 'ping', 'formaction'],
   });
 }

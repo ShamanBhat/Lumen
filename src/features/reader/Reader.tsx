@@ -1,22 +1,42 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, Download, Forward, ImageOff, Inbox, Mail, MailOpen, Paperclip, Reply, ReplyAll, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Download,
+  FolderInput,
+  Forward,
+  ImageOff,
+  Inbox,
+  Mail,
+  MailOpen,
+  Paperclip,
+  PenLine,
+  Reply,
+  ReplyAll,
+  Tag,
+  Trash2,
+} from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { fade, MOTION } from '@/lib/motion';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar, IconButton, Kbd, Spinner, StarIcon } from '@/components/ui';
 import { db } from '@/db';
+import { InlineReply, resumeDraft } from '@/features/composer/Composer';
 import { openReply } from '@/features/composer/replies';
-import { useSelectedThread } from '@/hooks/data';
+import { useSelectedThread, useTrashIds } from '@/hooks/data';
 import type { Account, AttachmentMeta, Message } from '@/lib/types';
 import { cn, displayName, errorMessage, formatBytes, formatFullDate, formatListDate } from '@/lib/utils';
 import { hasRemoteContent } from '@/lib/sanitize';
 import { providerFor } from '@/providers';
-import { toast } from '@/store/ui';
-import { runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
+import { toast, useUI } from '@/store/ui';
+import { restoreFromTrash, runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { loadThread } from '@/sync/engine';
+import { loadDraft } from '@/sync/drafts';
 import { AiPanel } from './AiPanel';
 import { MessageBody } from './MessageBody';
 import { QuickActions } from './QuickActions';
+
+const SWAP = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } };
 
 async function downloadAttachment(account: Account, message: Message, att: AttachmentMeta) {
   try {
@@ -120,6 +140,9 @@ function MessageCard({
 }
 
 function EmptyReader() {
+  const view = useUI((s) => s.view);
+  const trashIds = useTrashIds();
+  const inTrash = view.kind === 'folder' && trashIds.has(view.folderId);
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 text-subtle">
       <Inbox className="h-10 w-10 opacity-30" strokeWidth={1.3} />
@@ -129,7 +152,12 @@ function EmptyReader() {
           <Kbd>J</Kbd>
         </span>{' '}
         Navigate
-        <Kbd>E</Kbd> Archive
+        <Kbd>E</Kbd> {inTrash ? 'Move to Inbox' : 'Archive'}
+        {inTrash && (
+          <>
+            <Kbd>#</Kbd> Delete forever
+          </>
+        )}
         <Kbd>R</Kbd> Reply
         <Kbd>C</Kbd> Compose
         <Kbd>/</Kbd> Search
@@ -141,6 +169,16 @@ function EmptyReader() {
 // `threadId` pins the content, e.g. so an exiting Focus card keeps showing its own thread.
 export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
   const thread = useSelectedThread(pinnedId);
+  const trashIds = useTrashIds();
+  const askPurge = useUI((s) => s.askPurge);
+  const openLabelMenu = useUI((s) => s.openLabelMenu);
+  const composer = useUI((s) => s.composer);
+  const selectedId = useUI((s) => s.selectedThreadId);
+  const draftFolders = useLiveQuery(() => db.folders.where('role').equals('drafts').primaryKeys(), []);
+  const inTrash = !!thread?.folderKeys.some((k) => trashIds.has(k));
+  const inDrafts = !!thread?.folderKeys.some((k) => draftFolders?.includes(k));
+  const inlineComposer =
+    composer?.mode === 'inline' && composer.threadId === thread?.id && selectedId === thread?.id ? composer : null;
   const threadId = thread?.id;
   const messages = useLiveQuery(
     () => (threadId ? db.messages.where('threadId').equals(threadId).sortBy('date') : Promise.resolve([] as Message[])),
@@ -185,12 +223,25 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
   return (
     <section className="flex h-full flex-col">
       <div className="flex items-center gap-0.5 border-b border-border px-3 py-1.5">
-        <IconButton label="Archive" shortcut="E" onClick={() => runThreadAction(thread, 'archive')}>
-          <Archive />
-        </IconButton>
-        <IconButton label="Delete" shortcut="#" onClick={() => runThreadAction(thread, 'trash')}>
-          <Trash2 />
-        </IconButton>
+        {inTrash ? (
+          <>
+            <IconButton label="Move to Inbox" shortcut="E" onClick={() => restoreFromTrash(thread)}>
+              <ArchiveRestore />
+            </IconButton>
+            <IconButton label="Delete forever" shortcut="#" onClick={() => askPurge(thread.id)}>
+              <Trash2 />
+            </IconButton>
+          </>
+        ) : (
+          <>
+            <IconButton label="Archive" shortcut="E" onClick={() => runThreadAction(thread, 'archive')}>
+              <Archive />
+            </IconButton>
+            <IconButton label="Delete" shortcut="#" onClick={() => runThreadAction(thread, 'trash')}>
+              <Trash2 />
+            </IconButton>
+          </>
+        )}
         <IconButton label={thread.unread ? 'Mark as read' : 'Mark as unread'} shortcut="U" onClick={() => toggleRead(thread)}>
           {thread.unread ? <MailOpen /> : <Mail />}
         </IconButton>
@@ -206,6 +257,13 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
         </IconButton>
         <IconButton label="Forward" shortcut="F" onClick={() => openReply(thread, 'forward')}>
           <Forward />
+        </IconButton>
+        <div className="mx-1.5 h-4 w-px bg-border" />
+        <IconButton label="Label" shortcut="L" onClick={() => openLabelMenu({ mode: 'label', threadIds: [thread.id] })}>
+          <Tag />
+        </IconButton>
+        <IconButton label="Move to…" shortcut="M" onClick={() => openLabelMenu({ mode: 'move', threadIds: [thread.id] })}>
+          <FolderInput />
         </IconButton>
         {loading && <Spinner className="ml-auto mr-2 text-subtle" />}
       </div>
@@ -268,13 +326,31 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
             </div>
 
             {list.length > 0 && (
-              <button
-                onClick={() => openReply(thread, 'reply')}
-                className="flex w-full items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-left text-[13px] text-subtle transition-colors hover:border-accent/40 hover:text-muted"
-              >
-                <Reply className="h-4 w-4" />
-                Reply to {displayName(list[list.length - 1].from)}…
-              </button>
+              <AnimatePresence initial={false} mode="wait">
+                {inlineComposer ? (
+                  <InlineReply key={inlineComposer.key} initial={inlineComposer} />
+                ) : inDrafts ? (
+                  <motion.button
+                    key="resume"
+                    {...SWAP}
+                    onClick={() => void resumeDraft(() => loadDraft(thread))}
+                    className="flex w-full items-center gap-2 rounded-xl border border-dashed border-accent/40 px-4 py-3 text-left text-[13px] text-accent transition-colors hover:bg-accent/5 active:scale-[0.98]"
+                  >
+                    <PenLine className="h-4 w-4" />
+                    Continue editing this draft
+                  </motion.button>
+                ) : (
+                  <motion.button
+                    key="reply"
+                    {...SWAP}
+                    onClick={() => openReply(thread, 'reply')}
+                    className="flex w-full items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-left text-[13px] text-subtle transition-colors hover:border-accent/40 hover:text-muted active:scale-[0.98]"
+                  >
+                    <Reply className="h-4 w-4" />
+                    Reply to {displayName(list[list.length - 1].from)}…
+                  </motion.button>
+                )}
+              </AnimatePresence>
             )}
           </motion.div>
         </AnimatePresence>

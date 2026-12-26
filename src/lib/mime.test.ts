@@ -41,7 +41,11 @@ describe('formatAddress', () => {
 
 describe('buildMime', () => {
   it('builds a multipart/alternative message with UTF-8 bodies', () => {
-    const mime = buildMime(draft({ text: 'Grüße 👋', html: '<p>Grüße 👋</p>' }), { email: 'me@example.com' }, { boundarySeed: 'x' });
+    const mime = buildMime(
+      draft({ text: 'Grüße 👋', html: '<p>Grüße 👋</p>' }),
+      { email: 'me@example.com' },
+      { boundarySeed: 'x' },
+    );
     expect(mime).toContain('Content-Type: multipart/alternative; boundary="alt_x"');
     expect(decodeBase64Section(mime, 'text/plain')).toBe('Grüße 👋');
     expect(decodeBase64Section(mime, 'text/html')).toBe('<p>Grüße 👋</p>');

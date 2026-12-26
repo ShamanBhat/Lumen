@@ -9,6 +9,14 @@ export type Layout = 'board' | 'classic' | 'focus' | 'chat' | 'brief';
 export type SettingsTab = 'accounts' | 'appearance' | 'ai' | 'shortcuts';
 export type Filters = { unread: boolean; starred: boolean; attachments: boolean };
 export type Density = 'compact' | 'comfortable' | 'roomy';
+export type AiProvider = 'claude' | 'local' | 'ollama';
+/** `none` = not downloaded; `cached` = downloaded but not loaded into memory. */
+export type LocalAiStatus = 'none' | 'cached' | 'loading' | 'ready' | 'error';
+export interface LocalAi {
+  status: LocalAiStatus;
+  progress: number;
+  text: string;
+}
 
 export interface Toast {
   id: string;
@@ -28,6 +36,17 @@ export interface ComposerState {
   quoteHtml?: string;
   attachments: OutgoingAttachment[];
   replyTo?: ReplyRef;
+  /** `inline` docks the composer under `threadId` in the reader. */
+  mode?: 'inline' | 'window';
+  threadId?: string;
+  /** Remote draft id once autosaved. */
+  draftId?: string;
+  includeQuote?: boolean;
+}
+
+export interface LabelMenuState {
+  mode: 'label' | 'move';
+  threadIds: string[];
 }
 
 interface UIState {
@@ -44,6 +63,8 @@ interface UIState {
   paletteOpen: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
+  /** Thread awaiting "Delete forever" confirmation. */
+  purgeId: string | null;
   composer: ComposerState | null;
   syncing: boolean;
   syncedAt: number | null;
@@ -55,9 +76,23 @@ interface UIState {
   accent: string | null;
   aiModel: string;
   hasAiKey: boolean;
+  aiProvider: AiProvider;
+  localModel: string;
+  localAi: LocalAi;
+  ollamaUrl: string;
+  ollamaModel: string;
+  ollamaOk: boolean;
+  aiSetupOpen: boolean;
   density: Density;
   /** Board shows the reader docked beside the lanes instead of as a sheet. */
   boardSplit: boolean;
+  sidebarCollapsed: boolean;
+  /** Multi-selection, separate from the open thread. */
+  selectedIds: string[];
+  selectAnchor: string | null;
+  /** Drag offset of the floating composer from its bottom-right home. */
+  composerPos: { x: number; y: number };
+  labelMenu: LabelMenuState | null;
   setView: (view: View) => void;
   setLayout: (layout: Layout) => void;
   setHomeLayout: (layout: Layout) => void;
@@ -71,6 +106,7 @@ interface UIState {
   openSettings: (tab?: SettingsTab) => void;
   setSettingsOpen: (open: boolean) => void;
   setSettingsTab: (tab: SettingsTab) => void;
+  askPurge: (id: string | null) => void;
   openComposer: (init?: Partial<Omit<ComposerState, 'key'>>) => void;
   closeComposer: () => void;
   setSyncing: (syncing: boolean) => void;
@@ -82,8 +118,20 @@ interface UIState {
   setAccent: (accent: string | null) => void;
   setAiModel: (model: string) => void;
   setHasAiKey: (has: boolean) => void;
+  setAiProvider: (provider: AiProvider) => void;
+  setLocalModel: (model: string) => void;
+  setLocalAi: (localAi: LocalAi) => void;
+  setOllama: (opts: { url?: string; model?: string; ok?: boolean }) => void;
+  setAiSetupOpen: (open: boolean) => void;
   setDensity: (density: Density) => void;
   setBoardSplit: (on: boolean) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  setSelection: (ids: string[], anchor?: string | null) => void;
+  clearSelection: () => void;
+  /** Ignored when `key` no longer matches the open composer. */
+  patchComposer: (key: string, patch: Partial<Omit<ComposerState, 'key'>>) => void;
+  setComposerPos: (pos: { x: number; y: number }) => void;
+  openLabelMenu: (menu: LabelMenuState | null) => void;
 }
 
 export const useUI = create<UIState>()(
@@ -101,6 +149,7 @@ export const useUI = create<UIState>()(
       paletteOpen: false,
       settingsOpen: false,
       settingsTab: 'accounts',
+      purgeId: null,
       composer: null,
       syncing: false,
       syncedAt: null,
@@ -111,11 +160,24 @@ export const useUI = create<UIState>()(
       accent: null,
       aiModel: 'claude-sonnet-4-5',
       hasAiKey: false,
+      aiProvider: 'claude',
+      localModel: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
+      localAi: { status: 'none', progress: 0, text: '' },
+      ollamaUrl: 'http://localhost:11434',
+      ollamaModel: 'llama3.2',
+      ollamaOk: false,
+      aiSetupOpen: false,
       density: 'comfortable',
       boardSplit: false,
+      sidebarCollapsed: false,
+      selectedIds: [],
+      selectAnchor: null,
+      composerPos: { x: 0, y: 0 },
+      labelMenu: null,
 
-      setView: (view) => set({ view, selectedThreadId: null, query: '', searchResults: null }),
-      setLayout: (layout) => set({ layout, selectedThreadId: null }),
+      setView: (view) =>
+        set({ view, selectedThreadId: null, query: '', searchResults: null, selectedIds: [], selectAnchor: null }),
+      setLayout: (layout) => set({ layout, selectedThreadId: null, selectedIds: [], selectAnchor: null }),
       setHomeLayout: (homeLayout) => set({ homeLayout, layout: homeLayout, selectedThreadId: null }),
       select: (selectedThreadId) => set({ selectedThreadId }),
       setVisibleIds: (visibleIds) => set({ visibleIds }),
@@ -127,6 +189,7 @@ export const useUI = create<UIState>()(
       openSettings: (settingsTab = 'accounts') => set({ settingsOpen: true, settingsTab }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setSettingsTab: (settingsTab) => set({ settingsTab }),
+      askPurge: (purgeId) => set({ purgeId }),
       openComposer: (init = {}) =>
         set({
           composer: { key: crypto.randomUUID(), to: [], cc: [], bcc: [], subject: '', html: '', attachments: [], ...init },
@@ -151,8 +214,21 @@ export const useUI = create<UIState>()(
       setAccent: (accent) => set({ accent }),
       setAiModel: (aiModel) => set({ aiModel }),
       setHasAiKey: (hasAiKey) => set({ hasAiKey }),
+      setAiProvider: (aiProvider) => set({ aiProvider }),
+      setLocalModel: (localModel) => set({ localModel }),
+      setLocalAi: (localAi) => set({ localAi }),
+      setOllama: ({ url, model, ok }) =>
+        set((s) => ({ ollamaUrl: url ?? s.ollamaUrl, ollamaModel: model ?? s.ollamaModel, ollamaOk: ok ?? s.ollamaOk })),
+      setAiSetupOpen: (aiSetupOpen) => set({ aiSetupOpen }),
       setDensity: (density) => set({ density }),
       setBoardSplit: (boardSplit) => set({ boardSplit }),
+      setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+      setSelection: (selectedIds, anchor) =>
+        set((s) => ({ selectedIds, selectAnchor: anchor === undefined ? s.selectAnchor : anchor })),
+      clearSelection: () => set({ selectedIds: [], selectAnchor: null }),
+      patchComposer: (key, patch) => set((s) => (s.composer?.key === key ? { composer: { ...s.composer, ...patch } } : {})),
+      setComposerPos: (composerPos) => set({ composerPos }),
+      openLabelMenu: (labelMenu) => set({ labelMenu }),
     }),
     {
       name: 'lumen-ui',
@@ -161,13 +237,34 @@ export const useUI = create<UIState>()(
         palette: s.palette,
         accent: s.accent,
         aiModel: s.aiModel,
+        aiProvider: s.aiProvider,
+        localModel: s.localModel,
+        ollamaUrl: s.ollamaUrl,
+        ollamaModel: s.ollamaModel,
         layout: s.layout,
         homeLayout: s.homeLayout,
         density: s.density,
         boardSplit: s.boardSplit,
+        sidebarCollapsed: s.sidebarCollapsed,
+        composerPos: s.composerPos,
       }),
     },
   ),
 );
+
+/** Whether an AI request can run without first asking the user to set something up. */
+export function aiReady(s: Pick<UIState, 'aiProvider' | 'hasAiKey' | 'localAi' | 'ollamaOk'>): boolean {
+  if (s.aiProvider === 'claude') return s.hasAiKey;
+  if (s.aiProvider === 'ollama') return s.ollamaOk;
+  return s.localAi.status !== 'none' && s.localAi.status !== 'error';
+}
+
+export const useAiReady = () => {
+  const aiProvider = useUI((s) => s.aiProvider);
+  const hasAiKey = useUI((s) => s.hasAiKey);
+  const localAi = useUI((s) => s.localAi);
+  const ollamaOk = useUI((s) => s.ollamaOk);
+  return aiReady({ aiProvider, hasAiKey, localAi, ollamaOk });
+};
 
 export const toast: UIState['toast'] = (message, opts) => useUI.getState().toast(message, opts);

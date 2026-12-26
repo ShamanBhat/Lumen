@@ -18,6 +18,9 @@ jobs:
     name: Typecheck, lint, test, build
     runs-on: ubuntu-latest
     steps:
+      - name: Configure Git for SHA-256
+        run: git config --global init.defaultObjectFormat sha256
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4

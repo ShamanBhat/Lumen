@@ -57,9 +57,7 @@ function usePeople(query: string) {
       people.set(key, person);
     }
     const q = query.trim().toLowerCase();
-    return [...people.values()].filter(
-      (p) => !q || p.key.includes(q) || p.address.name?.toLowerCase().includes(q),
-    );
+    return [...people.values()].filter((p) => !q || p.key.includes(q) || p.address.name?.toLowerCase().includes(q));
   }, [query]);
 }
 
@@ -112,7 +110,10 @@ function Bubble({ message, mine }: { message: Message; mine: boolean }) {
       >
         {long && !expanded ? `${text.slice(0, COLLAPSE_AT).trimEnd()}…` : text}
         {long && (
-          <button onClick={() => setExpanded(!expanded)} className="mt-1 block text-[12px] font-medium underline-offset-2 opacity-80 hover:underline">
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className="mt-1 block text-[12px] font-medium underline-offset-2 opacity-80 hover:underline"
+          >
             {expanded ? 'Show less' : 'Show more'}
           </button>
         )}
@@ -126,10 +127,7 @@ function Conversation({ person }: { person: Person }) {
   const select = useUI((s) => s.select);
   const threads = useMemo(() => person.threads.slice(0, THREADS_PER_PERSON), [person]);
   const threadIds = threads.map((t) => t.id);
-  const messages = useLiveQuery(
-    () => db.messages.where('threadId').anyOf(threadIds).toArray(),
-    [threadIds.join('|')],
-  );
+  const messages = useLiveQuery(() => db.messages.where('threadId').anyOf(threadIds).toArray(), [threadIds.join('|')]);
   const me = useLiveQuery(async () => new Set((await db.accounts.toArray()).map((a) => a.email.toLowerCase())), []);
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState('');

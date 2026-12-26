@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
-import type { Account, Draft, Folder, Message, Thread, ThreadAction } from '@/lib/types';
+import type { Account, Draft, Folder, LabelChange, Message, Thread, ThreadAction } from '@/lib/types';
+import type { PurgeRef } from '@/providers/types';
 
 export type OutboxOp = {
   id?: number;
@@ -7,7 +8,14 @@ export type OutboxOp = {
   createdAt: number;
   attempts: number;
   lastError?: string;
-} & ({ kind: 'modify'; threadId: string; action: ThreadAction } | { kind: 'send'; draft: Draft });
+} & (
+  | { kind: 'modify'; threadId: string; action: ThreadAction }
+  | { kind: 'send'; draft: Draft; draftId?: string }
+  | { kind: 'label'; threadId: string; change: LabelChange }
+  | { kind: 'deleteDraft'; draftId: string }
+  // Carries the remote ids because the local thread is already gone.
+  | ({ kind: 'purge'; threadId: string } & PurgeRef)
+);
 
 export type Lane = 'inbox' | 'reply' | 'waiting' | 'later' | 'done';
 

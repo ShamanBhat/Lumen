@@ -1,7 +1,7 @@
-import type { Account, AttachmentMeta, Draft, Folder, FolderRole, Message, Thread, ThreadAction } from '@/lib/types';
+import type { Account, AttachmentMeta, Draft, Folder, FolderRole, LabelChange, Message, Thread, ThreadAction } from '@/lib/types';
 import { fkey, htmlToText, uniqByLast } from '@/lib/utils';
 import { createDemoThreads, DEMO_ME, type DemoMessage, type DemoThread } from './demo-data';
-import type { MailProvider, ThreadPage } from './types';
+import type { MailProvider, PurgeRef, SendResult, ThreadPage } from './types';
 
 const FOLDERS: [string, string, FolderRole][] = [
   ['INBOX', 'Inbox', 'inbox'],
@@ -22,6 +22,9 @@ const snippetOf = (m: DemoMessage) => (m.text ?? (m.html ? htmlToText(m.html) : 
 export class DemoProvider implements MailProvider {
   readonly completeThreads = true;
   private threads: DemoThread[] = createDemoThreads();
+  private folders = [...FOLDERS];
+  /** Draft id → the full draft; its message in the thread uses the same id. */
+  private drafts = new Map<string, Draft>();
 
   constructor(private account: Account) {}
 
@@ -34,14 +37,14 @@ export class DemoProvider implements MailProvider {
   }
 
   async listFolders(): Promise<Folder[]> {
-    const unread = this.threads.filter((t) => t.labels.has('INBOX') && t.labels.has('UNREAD')).length;
-    return FOLDERS.map(([id, name, role]) => ({
+    const unread = (label: string) => this.threads.filter((t) => t.labels.has(label) && t.labels.has('UNREAD')).length;
+    return this.folders.map(([id, name, role]) => ({
       id: this.key(id),
       accountId: this.account.id,
       remoteId: id,
       name,
       role,
-      unread: id === 'INBOX' ? unread : undefined,
+      unread: id === 'INBOX' || id === 'SPAM' ? unread(id) : undefined,
     }));
   }
 
@@ -110,6 +113,10 @@ export class DemoProvider implements MailProvider {
     }));
   }
 
+  async purge(ref: PurgeRef): Promise<void> {
+    this.threads = this.threads.filter((t) => t.id !== ref.remoteId);
+  }
+
   async modify(thread: Thread, action: ThreadAction): Promise<void> {
     const t = this.find(thread.remoteId);
     if (!t) return;
@@ -141,16 +148,70 @@ export class DemoProvider implements MailProvider {
     }
   }
 
-  async send(d: Draft): Promise<void> {
+  async send(d: Draft, draftId?: string): Promise<SendResult> {
     await latency(400);
+    if (draftId) await this.deleteDraft(draftId);
     const message: DemoMessage = { id: `sent-${Date.now()}`, from: DEMO_ME, to: d.to, cc: d.cc, date: Date.now(), html: d.html };
     const existing = d.replyTo && this.find(d.replyTo.threadRemoteId);
     if (existing) {
       existing.messages.push(message);
       existing.labels.add('SENT');
-      return;
+      return { threadRemoteId: existing.id };
     }
-    this.threads.push({ id: `t-${Date.now()}`, subject: d.subject, labels: new Set(['SENT']), messages: [message] });
+    const id = `t-${Date.now()}`;
+    this.threads.push({ id, subject: d.subject, labels: new Set(['SENT']), messages: [message] });
+    return { threadRemoteId: id };
+  }
+
+  async saveDraft(d: Draft, draftId?: string): Promise<string> {
+    await latency(150);
+    const id = draftId && this.drafts.has(draftId) ? draftId : `draft-${crypto.randomUUID()}`;
+    this.drafts.set(id, d);
+    const message: DemoMessage = { id, from: DEMO_ME, to: d.to, cc: d.cc, date: Date.now(), html: d.html };
+    const host = this.threads.find((t) => t.messages.some((m) => m.id === id));
+    if (host) {
+      host.messages = host.messages.map((m) => (m.id === id ? message : m));
+      if (!d.replyTo) host.subject = d.subject || '(no subject)';
+      return id;
+    }
+    const reply = d.replyTo && this.find(d.replyTo.threadRemoteId);
+    if (reply) {
+      reply.messages.push(message);
+      reply.labels.add('DRAFT');
+    } else {
+      this.threads.push({ id: `t-${id}`, subject: d.subject || '(no subject)', labels: new Set(['DRAFT']), messages: [message] });
+    }
+    return id;
+  }
+
+  async deleteDraft(draftId: string): Promise<void> {
+    this.drafts.delete(draftId);
+    for (const t of this.threads) {
+      if (!t.messages.some((m) => m.id === draftId)) continue;
+      t.messages = t.messages.filter((m) => m.id !== draftId);
+      if (!t.messages.some((m) => this.drafts.has(m.id))) t.labels.delete('DRAFT');
+    }
+    this.threads = this.threads.filter((t) => t.messages.length);
+  }
+
+  async getDraft(thread: Thread): Promise<{ draftId: string; draft: Draft } | null> {
+    const t = this.find(thread.remoteId);
+    const m = t && [...t.messages].reverse().find((x) => this.drafts.has(x.id));
+    return m ? { draftId: m.id, draft: this.drafts.get(m.id)! } : null;
+  }
+
+  async createFolder(name: string): Promise<Folder> {
+    const id = `Label_${crypto.randomUUID().slice(0, 8)}`;
+    this.folders.push([id, name, 'custom']);
+    return { id: this.key(id), accountId: this.account.id, remoteId: id, name, role: 'custom' };
+  }
+
+  async label(thread: Thread, change: LabelChange): Promise<void> {
+    const l = this.find(thread.remoteId)?.labels;
+    if (!l) return;
+    if (change.mode === 'remove') l.delete(change.folderRemoteId);
+    else l.add(change.folderRemoteId);
+    if (change.mode === 'move') l.delete(change.fromRemoteId ?? 'INBOX');
   }
 
   async getAttachment(_message: Message, att: AttachmentMeta): Promise<Blob> {

@@ -31,17 +31,19 @@ Email bodies render in `src/features/reader/MessageBody.tsx`:
 - **Desktop**: refresh tokens are stored in the OS keychain (`keyring` crate, split into ≤1000-character chunks for Windows Credential Manager). Access tokens live in memory only. The token exchange runs in Rust and is restricted to the Google and Microsoft token endpoints.
 - **Web**: tokens and the AI key are stored in `sessionStorage` only and disappear when the browser session ends.
 - Tokens and API keys are never logged or displayed.
+- Gmail uses the full `https://mail.google.com/` scope because permanent deletion (`threads.delete`) requires it. Permanent deletion only runs from Trash, after a confirmation dialog, and has no Undo.
 
 ## AI features
 
 - The Anthropic key is bring-your-own and is sent only to `api.anthropic.com`.
+- **Local providers** keep email on the device: the on-device model (WebLLM) runs in a Web Worker on WebGPU, and Ollama URLs must be loopback (`localhost`, `127.0.0.1`, `[::1]`; enforced by `isLoopback`). Only model weights and runtime files are downloaded (from Hugging Face and GitHub); no email content is sent.
 - Prompts wrap email content as **untrusted data** and instruct the model not to follow instructions inside it.
 - AI output is rendered as **plain text**, never as HTML.
 - AI runs only on user action (Summarize, Suggest replies, Auto-sort, Daily brief digest). Auto-sort only assigns lanes; it never archives or deletes.
 
 ## Content Security Policy
 
-- **Desktop**: the Tauri CSP in `src-tauri/tauri.conf.json` restricts `connect-src` to the app, IPC, Gmail, Google APIs, Microsoft Graph and Anthropic. Any new API origin must be added there.
+- **Desktop**: the Tauri CSP in `src-tauri/tauri.conf.json` restricts `connect-src` to the app, IPC, Gmail, Google APIs, Microsoft Graph, Anthropic, local Ollama (port 11434) and the WebLLM model hosts (`huggingface.co`, `*.hf.co`, `raw.githubusercontent.com`). `script-src` allows `'wasm-unsafe-eval'` (WebAssembly for WebLLM) and `worker-src` allows `blob:`. Any new API origin must be added there.
 - **Web**: there is no CSP header yet. Configure one at your hosting layer (Vite dev's inline scripts break a meta CSP, so it isn't shipped in `index.html`).
 
 ## Reporting a vulnerability

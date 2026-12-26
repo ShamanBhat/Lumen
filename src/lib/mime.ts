@@ -28,11 +28,7 @@ export function buildMime(d: Draft, from: Address, opts: { boundarySeed?: string
   const headers = [`From: ${formatAddress(from)}`, `To: ${d.to.map(formatAddress).join(', ')}`];
   if (d.cc.length) headers.push(`Cc: ${d.cc.map(formatAddress).join(', ')}`);
   if (d.bcc.length) headers.push(`Bcc: ${d.bcc.map(formatAddress).join(', ')}`);
-  headers.push(
-    `Subject: ${encodeHeader(d.subject)}`,
-    `Date: ${(opts.date ?? new Date()).toUTCString()}`,
-    'MIME-Version: 1.0',
-  );
+  headers.push(`Subject: ${encodeHeader(d.subject)}`, `Date: ${(opts.date ?? new Date()).toUTCString()}`, 'MIME-Version: 1.0');
   const ref = d.replyTo;
   if (ref?.headerMessageId) {
     const id = oneLine(ref.headerMessageId);
