@@ -78,8 +78,10 @@ Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multip
 - `engine.ts`: folder sync with reconciliation and pagination (`syncFolder`, `syncAccount`, `loadMore`), thread bodies on demand (`loadThread`), server search (`remoteSearch`), and background polling (`startBackgroundSync`: every 60 s and on window focus/online). Graph partial threads are merged in `upsertThreads`.
 - `transform.ts`: pure optimistic thread transforms (archive, trash, star, read, move to inbox). Unit-tested.
 - `outbox.ts`: `applyThreadAction` writes the optimistic result and an outbox op in one transaction; `flushOutbox` replays ops in order, stops on transient errors (retried next tick) and gives up after 3 attempts with a toast. Actions that change the inbox unread state also adjust the inbox folder's `unread` count optimistically, then re-fetch the server counts once the outbox is empty. `queuePurge` (Delete forever, Trash only) removes the thread, its messages and lane locally and queues a `purge` op that calls `MailProvider.purge` (Gmail `threads.delete`, Graph per-message `DELETE`). Threads with pending ops are skipped by `upsertThreads` so a sync can't resurrect them.
-- `actions.ts`: user-level actions with **Undo** toasts.
-- `lanes.ts`: board lanes, `moveToLane`, `resolveLane` (a new unread message bounces Waiting/Done threads back to the inbox) and `autoSort` (AI if a provider is ready, otherwise or on failure heuristics; never archives).
+- `actions.ts`: user-level actions with **Undo** toasts; `runBulkAction` applies one action to a multi-selection with a single toast.
+- `drafts.ts`: composer autosave. One saver per composer key runs saves sequentially, coalesces to the latest edit and deletes the old draft on an account switch; `MailProvider.saveDraft`/`getDraft`/`deleteDraft`, and `send(draft, draftId)` sends a saved draft.
+- `labels.ts`: `createLabel` (`MailProvider.createFolder`), `moveThreadsToFolder` (system folders map to actions) and `setLabel` (Gmail add/remove), all optimistic through the `label` outbox op with Undo.
+- `lanes.ts`: board lanes, `moveToLane`, `moveManyToLane` (one undo for a multi-selection), `resolveLane` (a new unread message bounces Waiting/Done threads back to the inbox) and `autoSort` (AI if a provider is ready, otherwise or on failure heuristics; never archives).
 - `triage.ts`: pure `heuristicLabel` / `briefSection` with no runtime imports, so it's unit-testable.
 
 ### `src/features/`: UI
@@ -97,7 +99,7 @@ Folder and thread ids are `` `${accountId}:${remoteId}` `` (`fkey()`), so multip
 | `settings`              | Accounts, appearance (theme, palette, accent, layout), AI provider, shortcuts; `AiSetupDialog` (first AI use)                                                            |
 | `onboarding`            | First run: sign in or explore demo mail                                                                                                                                  |
 
-`App.tsx` renders the sidebar and the active layout in one `react-resizable-panels` group. `layout` is what's showing; `homeLayout` (persisted) is the user's chosen default. `V` toggles between `homeLayout` and Classic.
+`App.tsx` renders the sidebar and the active layout in one `react-resizable-panels` group. `layout` is what's showing; `homeLayout` (persisted) is the user's chosen default. `V` toggles between `homeLayout` and Classic. Collapsing the sidebar morphs it into an icon rail: its content keeps the expanded width and is clipped by the panel, and the panel group gets `data-sidebar-anim` for the 600ms toggle so all panels and the `.morph*` elements transition together.
 
 ### `src/store/ui.ts`: UI state
 

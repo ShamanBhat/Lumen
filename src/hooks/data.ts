@@ -45,6 +45,18 @@ export function useStarredCount(): number {
   );
 }
 
+/** Cached conversations per Drafts folder id. */
+export function useDraftCounts(): Record<string, number> {
+  return (
+    useLiveQuery(async () => {
+      const ids = (await db.folders.where('role').equals('drafts').primaryKeys()).map(String);
+      const counts = await Promise.all(ids.map((id) => db.threads.where('folderKeys').equals(id).count()));
+      return Object.fromEntries(ids.map((id, i) => [id, counts[i]]));
+    }, []) ?? NO_COUNTS
+  );
+}
+const NO_COUNTS: Record<string, number> = {};
+
 export function useContacts(): Contact[] | undefined {
   return useLiveQuery(async () => {
     const [threads, accounts] = await Promise.all([db.threads.toArray(), db.accounts.toArray()]);

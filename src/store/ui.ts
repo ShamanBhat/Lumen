@@ -36,6 +36,17 @@ export interface ComposerState {
   quoteHtml?: string;
   attachments: OutgoingAttachment[];
   replyTo?: ReplyRef;
+  /** `inline` docks the composer under `threadId` in the reader. */
+  mode?: 'inline' | 'window';
+  threadId?: string;
+  /** Remote draft id once autosaved. */
+  draftId?: string;
+  includeQuote?: boolean;
+}
+
+export interface LabelMenuState {
+  mode: 'label' | 'move';
+  threadIds: string[];
 }
 
 interface UIState {
@@ -75,6 +86,13 @@ interface UIState {
   density: Density;
   /** Board shows the reader docked beside the lanes instead of as a sheet. */
   boardSplit: boolean;
+  sidebarCollapsed: boolean;
+  /** Multi-selection, separate from the open thread. */
+  selectedIds: string[];
+  selectAnchor: string | null;
+  /** Drag offset of the floating composer from its bottom-right home. */
+  composerPos: { x: number; y: number };
+  labelMenu: LabelMenuState | null;
   setView: (view: View) => void;
   setLayout: (layout: Layout) => void;
   setHomeLayout: (layout: Layout) => void;
@@ -107,6 +125,13 @@ interface UIState {
   setAiSetupOpen: (open: boolean) => void;
   setDensity: (density: Density) => void;
   setBoardSplit: (on: boolean) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  setSelection: (ids: string[], anchor?: string | null) => void;
+  clearSelection: () => void;
+  /** Ignored when `key` no longer matches the open composer. */
+  patchComposer: (key: string, patch: Partial<Omit<ComposerState, 'key'>>) => void;
+  setComposerPos: (pos: { x: number; y: number }) => void;
+  openLabelMenu: (menu: LabelMenuState | null) => void;
 }
 
 export const useUI = create<UIState>()(
@@ -144,9 +169,15 @@ export const useUI = create<UIState>()(
       aiSetupOpen: false,
       density: 'comfortable',
       boardSplit: false,
+      sidebarCollapsed: false,
+      selectedIds: [],
+      selectAnchor: null,
+      composerPos: { x: 0, y: 0 },
+      labelMenu: null,
 
-      setView: (view) => set({ view, selectedThreadId: null, query: '', searchResults: null }),
-      setLayout: (layout) => set({ layout, selectedThreadId: null }),
+      setView: (view) =>
+        set({ view, selectedThreadId: null, query: '', searchResults: null, selectedIds: [], selectAnchor: null }),
+      setLayout: (layout) => set({ layout, selectedThreadId: null, selectedIds: [], selectAnchor: null }),
       setHomeLayout: (homeLayout) => set({ homeLayout, layout: homeLayout, selectedThreadId: null }),
       select: (selectedThreadId) => set({ selectedThreadId }),
       setVisibleIds: (visibleIds) => set({ visibleIds }),
@@ -191,6 +222,13 @@ export const useUI = create<UIState>()(
       setAiSetupOpen: (aiSetupOpen) => set({ aiSetupOpen }),
       setDensity: (density) => set({ density }),
       setBoardSplit: (boardSplit) => set({ boardSplit }),
+      setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+      setSelection: (selectedIds, anchor) =>
+        set((s) => ({ selectedIds, selectAnchor: anchor === undefined ? s.selectAnchor : anchor })),
+      clearSelection: () => set({ selectedIds: [], selectAnchor: null }),
+      patchComposer: (key, patch) => set((s) => (s.composer?.key === key ? { composer: { ...s.composer, ...patch } } : {})),
+      setComposerPos: (composerPos) => set({ composerPos }),
+      openLabelMenu: (labelMenu) => set({ labelMenu }),
     }),
     {
       name: 'lumen-ui',
@@ -207,6 +245,8 @@ export const useUI = create<UIState>()(
         homeLayout: s.homeLayout,
         density: s.density,
         boardSplit: s.boardSplit,
+        sidebarCollapsed: s.sidebarCollapsed,
+        composerPos: s.composerPos,
       }),
     },
   ),

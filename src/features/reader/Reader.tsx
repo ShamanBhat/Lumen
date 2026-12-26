@@ -3,14 +3,17 @@ import {
   Archive,
   ArchiveRestore,
   Download,
+  FolderInput,
   Forward,
   ImageOff,
   Inbox,
   Mail,
   MailOpen,
   Paperclip,
+  PenLine,
   Reply,
   ReplyAll,
+  Tag,
   Trash2,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -18,6 +21,7 @@ import { fade, MOTION } from '@/lib/motion';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar, IconButton, Kbd, Spinner, StarIcon } from '@/components/ui';
 import { db } from '@/db';
+import { InlineReply, resumeDraft } from '@/features/composer/Composer';
 import { openReply } from '@/features/composer/replies';
 import { useSelectedThread, useTrashIds } from '@/hooks/data';
 import type { Account, AttachmentMeta, Message } from '@/lib/types';
@@ -27,9 +31,12 @@ import { providerFor } from '@/providers';
 import { toast, useUI } from '@/store/ui';
 import { restoreFromTrash, runThreadAction, toggleRead, toggleStar } from '@/sync/actions';
 import { loadThread } from '@/sync/engine';
+import { loadDraft } from '@/sync/drafts';
 import { AiPanel } from './AiPanel';
 import { MessageBody } from './MessageBody';
 import { QuickActions } from './QuickActions';
+
+const SWAP = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } };
 
 async function downloadAttachment(account: Account, message: Message, att: AttachmentMeta) {
   try {
@@ -164,7 +171,14 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
   const thread = useSelectedThread(pinnedId);
   const trashIds = useTrashIds();
   const askPurge = useUI((s) => s.askPurge);
+  const openLabelMenu = useUI((s) => s.openLabelMenu);
+  const composer = useUI((s) => s.composer);
+  const selectedId = useUI((s) => s.selectedThreadId);
+  const draftFolders = useLiveQuery(() => db.folders.where('role').equals('drafts').primaryKeys(), []);
   const inTrash = !!thread?.folderKeys.some((k) => trashIds.has(k));
+  const inDrafts = !!thread?.folderKeys.some((k) => draftFolders?.includes(k));
+  const inlineComposer =
+    composer?.mode === 'inline' && composer.threadId === thread?.id && selectedId === thread?.id ? composer : null;
   const threadId = thread?.id;
   const messages = useLiveQuery(
     () => (threadId ? db.messages.where('threadId').equals(threadId).sortBy('date') : Promise.resolve([] as Message[])),
@@ -244,6 +258,13 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
         <IconButton label="Forward" shortcut="F" onClick={() => openReply(thread, 'forward')}>
           <Forward />
         </IconButton>
+        <div className="mx-1.5 h-4 w-px bg-border" />
+        <IconButton label="Label" shortcut="L" onClick={() => openLabelMenu({ mode: 'label', threadIds: [thread.id] })}>
+          <Tag />
+        </IconButton>
+        <IconButton label="Move to…" shortcut="M" onClick={() => openLabelMenu({ mode: 'move', threadIds: [thread.id] })}>
+          <FolderInput />
+        </IconButton>
         {loading && <Spinner className="ml-auto mr-2 text-subtle" />}
       </div>
 
@@ -305,13 +326,31 @@ export function Reader({ threadId: pinnedId }: { threadId?: string } = {}) {
             </div>
 
             {list.length > 0 && (
-              <button
-                onClick={() => openReply(thread, 'reply')}
-                className="flex w-full items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-left text-[13px] text-subtle transition-colors hover:border-accent/40 hover:text-muted"
-              >
-                <Reply className="h-4 w-4" />
-                Reply to {displayName(list[list.length - 1].from)}…
-              </button>
+              <AnimatePresence initial={false} mode="wait">
+                {inlineComposer ? (
+                  <InlineReply key={inlineComposer.key} initial={inlineComposer} />
+                ) : inDrafts ? (
+                  <motion.button
+                    key="resume"
+                    {...SWAP}
+                    onClick={() => void resumeDraft(() => loadDraft(thread))}
+                    className="flex w-full items-center gap-2 rounded-xl border border-dashed border-accent/40 px-4 py-3 text-left text-[13px] text-accent transition-colors hover:bg-accent/5 active:scale-[0.98]"
+                  >
+                    <PenLine className="h-4 w-4" />
+                    Continue editing this draft
+                  </motion.button>
+                ) : (
+                  <motion.button
+                    key="reply"
+                    {...SWAP}
+                    onClick={() => openReply(thread, 'reply')}
+                    className="flex w-full items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-left text-[13px] text-subtle transition-colors hover:border-accent/40 hover:text-muted active:scale-[0.98]"
+                  >
+                    <Reply className="h-4 w-4" />
+                    Reply to {displayName(list[list.length - 1].from)}…
+                  </motion.button>
+                )}
+              </AnimatePresence>
             )}
           </motion.div>
         </AnimatePresence>

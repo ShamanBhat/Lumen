@@ -24,7 +24,7 @@ export function reportError(account: Account, e: unknown) {
 export async function upsertThreads(provider: MailProvider, threads: Thread[], reconcileFolderId?: string) {
   return db.transaction('rw', db.threads, db.outbox, async () => {
     // Don't clobber optimistic local state for threads with queued actions.
-    const pending = new Set((await db.outbox.toArray()).flatMap((o) => (o.kind === 'send' ? [] : [o.threadId])));
+    const pending = new Set((await db.outbox.toArray()).flatMap((o) => ('threadId' in o ? [o.threadId] : [])));
     const incoming = threads.filter((t) => !pending.has(t.id));
     const existing = await db.threads.bulkGet(incoming.map((t) => t.id));
     const merged = incoming.map((t, i) => {
@@ -82,10 +82,23 @@ export async function syncAccount(account: Account, extraFolderIds: string[] = [
     await db.folders.bulkDelete(stale);
     await db.folders.bulkPut(folders);
   });
-  for (const folder of folders.filter((f) => f.role === 'inbox' || extraFolderIds.includes(f.id))) {
+  for (const folder of folders.filter((f) => f.role === 'inbox' || f.role === 'drafts' || extraFolderIds.includes(f.id))) {
     await syncFolder(account, folder);
   }
   useUI.getState().markReauth(account.id, false);
+}
+
+/** Refreshes an account's Drafts folder so the sidebar count follows saves, sends and discards. */
+export async function syncDrafts(accountId: string) {
+  const [account, folder] = await Promise.all([
+    db.accounts.get(accountId),
+    db.folders
+      .where('accountId')
+      .equals(accountId)
+      .filter((f) => f.role === 'drafts')
+      .first(),
+  ]);
+  if (account && folder) await syncFolder(account, folder).catch(() => undefined);
 }
 
 let running: Promise<void> | null = null;

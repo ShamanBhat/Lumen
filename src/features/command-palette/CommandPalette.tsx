@@ -4,6 +4,7 @@ import {
   Archive,
   ArchiveRestore,
   CircleDot,
+  FolderInput,
   Forward,
   Inbox,
   Keyboard,
@@ -11,6 +12,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  PanelLeft,
   Plus,
   RefreshCw,
   Reply,
@@ -185,6 +187,16 @@ export function CommandPalette() {
             <Item icon={Mail} shortcut="U" onSelect={run(() => toggleRead(thread))}>
               {thread.unread ? 'Mark as read' : 'Mark as unread'}
             </Item>
+            <Item icon={Tag} shortcut="L" onSelect={run(() => ui().openLabelMenu({ mode: 'label', threadIds: [thread.id] }))}>
+              Label…
+            </Item>
+            <Item
+              icon={FolderInput}
+              shortcut="M"
+              onSelect={run(() => ui().openLabelMenu({ mode: 'move', threadIds: [thread.id] }))}
+            >
+              Move to…
+            </Item>
           </Command.Group>
         )}
 
@@ -199,6 +211,9 @@ export function CommandPalette() {
           ))}
           <Item icon={RefreshCw} onSelect={run(syncAll)}>
             Sync now
+          </Item>
+          <Item icon={PanelLeft} shortcut="Ctrl+\" onSelect={run(() => ui().setSidebarCollapsed(!ui().sidebarCollapsed))}>
+            Toggle sidebar
           </Item>
           <Item icon={Plus} onSelect={run(connect('gmail'))}>
             Add Google account

@@ -4,8 +4,8 @@ import { db } from '@/db';
 import { openReply, type ReplyMode } from '@/features/composer/replies';
 import type { Thread, ThreadAction } from '@/lib/types';
 import { useUI, type View } from '@/store/ui';
-import { archiveOrRestore, runThreadAction, trashOrPurge } from '@/sync/actions';
-import { LANES, moveToLane } from '@/sync/lanes';
+import { archiveOrRestore, isTrashed, runBulkAction, runThreadAction, trashOrPurge } from '@/sync/actions';
+import { LANES, moveManyToLane, moveToLane } from '@/sync/lanes';
 
 function isEditable(target: EventTarget | null) {
   const el = target as HTMLElement | null;
@@ -15,7 +15,7 @@ function isEditable(target: EventTarget | null) {
 export function useGlobalShortcuts() {
   useEffect(() => {
     const ui = useUI.getState;
-    const blocked = () => ui().paletteOpen || ui().settingsOpen || !!ui().purgeId;
+    const blocked = () => ui().paletteOpen || ui().settingsOpen || !!ui().purgeId || !!ui().labelMenu;
 
     // Single-key shortcuts are ignored while typing or when a modal is open.
     const guard = (fn: () => unknown) => (e: KeyboardEvent) => {
@@ -27,6 +27,29 @@ export function useGlobalShortcuts() {
     const current = async (): Promise<Thread | undefined> => {
       const id = ui().selectedThreadId;
       return id ? db.threads.get(id) : undefined;
+    };
+
+    const checked = async () => (await db.threads.bulkGet(ui().selectedIds)).filter((t): t is Thread => !!t);
+
+    // With a multi-selection, the action applies to all of it.
+    const bulk =
+      (pick: (ts: Thread[]) => ThreadAction | Promise<ThreadAction>, removes = false) =>
+      async () => {
+        const ts = await checked();
+        if (!ts.length) return false;
+        await runBulkAction(ts, await pick(ts));
+        if (removes) ui().clearSelection();
+        return true;
+      };
+
+    const or = (a: () => Promise<boolean>, b: () => Promise<unknown>) => async () => {
+      if (!(await a())) await b();
+    };
+
+    const labelMenu = (mode: 'label' | 'move') => () => {
+      const { selectedIds, selectedThreadId, openLabelMenu } = ui();
+      const threadIds = selectedIds.length ? selectedIds : selectedThreadId ? [selectedThreadId] : [];
+      if (threadIds.length) openLabelMenu({ mode, threadIds });
     };
 
     const move = (delta: number) => {
@@ -60,6 +83,12 @@ export function useGlobalShortcuts() {
       LANES.map((l) => [
         l.key,
         guard(async () => {
+          const ts = await checked();
+          if (ts.length) {
+            await moveManyToLane(ts, l.id);
+            ui().clearSelection();
+            return;
+          }
           const t = await current();
           if (t) await moveToLane(t, l.id);
         }),
@@ -87,13 +116,63 @@ export function useGlobalShortcuts() {
       ArrowUp: guard(() => move(-1)),
       ArrowRight: (e) => ui().layout === 'focus' && guard(() => move(1))(e),
       ArrowLeft: (e) => ui().layout === 'focus' && guard(() => move(-1))(e),
-      e: guard(withThread(archiveOrRestore)),
-      'Shift+#': guard(withThread(trashOrPurge)),
-      Delete: guard(withThread(trashOrPurge)),
+      '$mod+\\': (e) => {
+        e.preventDefault();
+        ui().setSidebarCollapsed(!ui().sidebarCollapsed);
+      },
+      '$mod+a': (e) => {
+        if (isEditable(e.target) || blocked() || !ui().visibleIds.length) return;
+        e.preventDefault();
+        ui().setSelection([...ui().visibleIds], ui().selectedThreadId);
+      },
+      x: guard(() => {
+        const { selectedThreadId, selectedIds, setSelection } = ui();
+        if (!selectedThreadId) return;
+        const has = selectedIds.includes(selectedThreadId);
+        setSelection(
+          has ? selectedIds.filter((id) => id !== selectedThreadId) : [...selectedIds, selectedThreadId],
+          selectedThreadId,
+        );
+      }),
+      l: guard(labelMenu('label')),
+      m: guard(labelMenu('move')),
+      e: guard(
+        or(
+          bulk(async (ts) => ((await Promise.all(ts.map(isTrashed))).every(Boolean) ? 'moveToInbox' : 'archive'), true),
+          withThread(archiveOrRestore),
+        ),
+      ),
+      'Shift+#': guard(
+        or(
+          bulk(() => 'trash', true),
+          withThread(trashOrPurge),
+        ),
+      ),
+      Delete: guard(
+        or(
+          bulk(() => 'trash', true),
+          withThread(trashOrPurge),
+        ),
+      ),
       // The Mac "delete" key reports Backspace.
-      Backspace: guard(withThread(trashOrPurge)),
-      s: guard(act((t) => (t.starred ? 'unstar' : 'star'))),
-      u: guard(act((t) => (t.unread ? 'markRead' : 'markUnread'))),
+      Backspace: guard(
+        or(
+          bulk(() => 'trash', true),
+          withThread(trashOrPurge),
+        ),
+      ),
+      s: guard(
+        or(
+          bulk((ts) => (ts.every((t) => t.starred) ? 'unstar' : 'star')),
+          act((t) => (t.starred ? 'unstar' : 'star')),
+        ),
+      ),
+      u: guard(
+        or(
+          bulk((ts) => (ts.some((t) => t.unread) ? 'markRead' : 'markUnread')),
+          act((t) => (t.unread ? 'markRead' : 'markUnread')),
+        ),
+      ),
       r: guard(reply('reply')),
       a: guard(reply('replyAll')),
       f: guard(reply('forward')),
@@ -104,7 +183,9 @@ export function useGlobalShortcuts() {
       'g u': guard(go({ kind: 'unread' })),
       'g s': guard(go({ kind: 'starred' })),
       Escape: (e) => {
-        if (isEditable(e.target) || blocked() || ui().composer) return;
+        if (isEditable(e.target) || blocked()) return;
+        if (ui().selectedIds.length) return ui().clearSelection();
+        if (ui().composer) return;
         ui().select(null);
       },
     });

@@ -51,6 +51,25 @@ export async function moveToLane(thread: Thread, lane: Lane, opts: { silent?: bo
   }
 }
 
+/** Moves the multi-selection with one undo toast. */
+export async function moveManyToLane(threads: Thread[], lane: Lane) {
+  if (threads.length === 1) return moveToLane(threads[0], lane);
+  const rows = await db.lanes.bulkGet(threads.map((t) => t.id));
+  const prev = threads.map((t, i) => resolveLane(t, rows[i]));
+  await Promise.all(threads.map((t) => moveToLane(t, lane, { silent: true })));
+  toast(`${threads.length} conversations moved to ${laneTitle(lane)}`, {
+    action: {
+      label: 'Undo',
+      run: async () => {
+        for (const [i, t] of threads.entries()) {
+          const current = await db.threads.get(t.id);
+          if (current) await moveToLane(current, prev[i], { silent: true });
+        }
+      },
+    },
+  });
+}
+
 /** Sorts untriaged inbox threads into lanes, with AI when it's set up, otherwise (or if it fails) with rules. */
 export async function autoSort(inbox: Thread[]) {
   const batch = inbox.slice(0, 30);

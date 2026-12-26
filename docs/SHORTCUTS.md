@@ -4,14 +4,15 @@ Single-key shortcuts are ignored while you type in a field and while the command
 
 ## Global
 
-| Keys                        | Action                        |
-| --------------------------- | ----------------------------- |
-| <kbd>Mod</kbd>+<kbd>K</kbd> | Toggle the command palette    |
-| <kbd>Mod</kbd>+<kbd>,</kbd> | Open Settings                 |
-| <kbd>?</kbd>                | Settings → Keyboard shortcuts |
-| <kbd>C</kbd>                | Compose                       |
-| <kbd>/</kbd>                | Focus search                  |
-| <kbd>Esc</kbd>              | Close the open thread         |
+| Keys                         | Action                                          |
+| ---------------------------- | ----------------------------------------------- |
+| <kbd>Mod</kbd>+<kbd>K</kbd>  | Toggle the command palette                      |
+| <kbd>Mod</kbd>+<kbd>,</kbd>  | Open Settings                                   |
+| <kbd>?</kbd>                 | Settings → Keyboard shortcuts                   |
+| <kbd>C</kbd>                 | Compose                                         |
+| <kbd>/</kbd>                 | Focus search                                    |
+| <kbd>Mod</kbd>+<kbd>\\</kbd> | Collapse / expand the sidebar                   |
+| <kbd>Esc</kbd>               | Clear the selection, then close the open thread |
 
 ## Navigation
 
@@ -37,6 +38,20 @@ Single-key shortcuts are ignored while you type in a field and while the command
 | <kbd>R</kbd>                                            | Reply                                                        |
 | <kbd>A</kbd>                                            | Reply all                                                    |
 | <kbd>F</kbd>                                            | Forward                                                      |
+| <kbd>L</kbd>                                            | Label (Outlook: move to folder)                              |
+| <kbd>M</kbd>                                            | Move to folder                                               |
+
+## Selection
+
+With several conversations selected, <kbd>E</kbd>, <kbd>#</kbd>, <kbd>S</kbd>, <kbd>U</kbd>, <kbd>L</kbd>, <kbd>M</kbd> and <kbd>1</kbd>–<kbd>5</kbd> apply to all of them.
+
+| Keys                        | Action                       |
+| --------------------------- | ---------------------------- |
+| <kbd>X</kbd>                | Add / remove the open thread |
+| <kbd>Mod</kbd>+click        | Add / remove a thread        |
+| <kbd>Shift</kbd>+click      | Select a range               |
+| <kbd>Mod</kbd>+<kbd>A</kbd> | Select all visible threads   |
+| <kbd>Esc</kbd>              | Clear the selection          |
 
 ## Board lanes
 

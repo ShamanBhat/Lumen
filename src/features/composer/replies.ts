@@ -65,5 +65,9 @@ export async function buildReplyDraft(
 
 export async function openReply(thread: Thread, mode: ReplyMode, bodyHtml = '') {
   const draft = await buildReplyDraft(thread, mode, bodyHtml);
-  if (draft) useUI.getState().openComposer(draft);
+  if (!draft) return;
+  const ui = useUI.getState();
+  // Reply under the open conversation; otherwise fall back to the floating window.
+  const inline = ui.selectedThreadId === thread.id;
+  ui.openComposer({ ...draft, mode: inline ? 'inline' : 'window', threadId: thread.id });
 }

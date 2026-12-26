@@ -1,10 +1,21 @@
 import { AuthRequiredError } from '@/auth/oauth';
 import { b64urlToB64, b64urlToBytes, toB64url, utf8ToB64 } from '@/lib/encoding';
 import { buildMime } from '@/lib/mime';
-import type { Account, AttachmentMeta, Draft, Folder, FolderRole, Message, Thread, ThreadAction } from '@/lib/types';
+import type {
+  Account,
+  AttachmentMeta,
+  Draft,
+  Folder,
+  FolderRole,
+  LabelChange,
+  Message,
+  OutgoingAttachment,
+  Thread,
+  ThreadAction,
+} from '@/lib/types';
 import { decodeEntities, fkey, mapLimit, parseAddressList, uniq, uniqByLast } from '@/lib/utils';
 import { HttpError, request, type TokenGetter } from './http';
-import type { MailProvider, PurgeRef, ThreadPage } from './types';
+import type { MailProvider, PurgeRef, SendResult, ThreadPage } from './types';
 
 const BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
@@ -86,10 +97,12 @@ export class GmailProvider implements MailProvider {
   }
 
   async listFolders(): Promise<Folder[]> {
-    const [{ labels }, inbox] = await Promise.all([
+    const [{ labels }, inbox, spam] = await Promise.all([
       this.get<{ labels: { id: string; name: string; type: string }[] }>('/labels'),
       this.get<{ threadsUnread?: number }>('/labels/INBOX'),
+      this.get<{ threadsUnread?: number }>('/labels/SPAM'),
     ]);
+    const unread: Record<string, number | undefined> = { INBOX: inbox.threadsUnread, SPAM: spam.threadsUnread };
     const folders: Folder[] = [];
     for (const l of labels) {
       const sys = SYSTEM_LABELS[l.id];
@@ -100,7 +113,7 @@ export class GmailProvider implements MailProvider {
           remoteId: l.id,
           name: sys.name,
           role: sys.role,
-          unread: l.id === 'INBOX' ? inbox.threadsUnread : undefined,
+          unread: unread[l.id],
         });
       } else if (l.type === 'user') {
         folders.push({ id: this.key(l.id), accountId: this.account.id, remoteId: l.id, name: l.name, role: 'custom' });
@@ -255,9 +268,112 @@ export class GmailProvider implements MailProvider {
     }
   }
 
-  async send(draft: Draft): Promise<void> {
-    const mime = buildMime(draft, { name: this.account.name, email: this.account.email });
-    await this.post('/messages/send', { raw: toB64url(utf8ToB64(mime)), threadId: draft.replyTo?.threadRemoteId });
+  async send(draft: Draft, draftId?: string): Promise<SendResult> {
+    if (draftId) {
+      try {
+        await this.saveDraft(draft, draftId, false);
+        const sent = await this.post<{ threadId?: string }>('/drafts/send', { id: draftId });
+        return { threadRemoteId: sent.threadId };
+      } catch (e) {
+        if (!(e instanceof HttpError && e.status === 404)) throw e;
+      }
+    }
+    const sent = await this.post<{ threadId?: string }>('/messages/send', {
+      raw: this.raw(draft),
+      threadId: draft.replyTo?.threadRemoteId,
+    });
+    return { threadRemoteId: sent.threadId };
+  }
+
+  private raw(draft: Draft) {
+    return toB64url(utf8ToB64(buildMime(draft, { name: this.account.name, email: this.account.email })));
+  }
+
+  async saveDraft(draft: Draft, draftId?: string, recreate = true): Promise<string> {
+    const message = { raw: this.raw(draft), threadId: draft.replyTo?.threadRemoteId };
+    if (draftId) {
+      try {
+        await request(this.getToken, `${BASE}/drafts/${draftId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message }),
+        });
+        return draftId;
+      } catch (e) {
+        // Sent or deleted elsewhere: start a fresh draft.
+        if (!(recreate && e instanceof HttpError && e.status === 404)) throw e;
+      }
+    }
+    const created = await this.post<{ id: string }>('/drafts', { message });
+    return created.id;
+  }
+
+  async deleteDraft(draftId: string): Promise<void> {
+    try {
+      await request(this.getToken, `${BASE}/drafts/${draftId}`, { method: 'DELETE' });
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 404)) throw e;
+    }
+  }
+
+  async getDraft(thread: Thread): Promise<{ draftId: string; draft: Draft } | null> {
+    let pageToken: string | undefined;
+    let match: { id: string } | undefined;
+    do {
+      const res = await this.get<{ drafts?: { id: string; message: { threadId: string } }[]; nextPageToken?: string }>(
+        '/drafts',
+        { maxResults: '100', pageToken },
+      );
+      match = res.drafts?.find((d) => d.message.threadId === thread.remoteId);
+      pageToken = res.nextPageToken;
+    } while (!match && pageToken);
+    if (!match) return null;
+    const { message: m } = await this.get<{ message: GMessage }>(`/drafts/${match.id}`, { format: 'full' });
+    const msg = await this.toMessage(thread, m);
+    const attachments: OutgoingAttachment[] = await mapLimit(msg.attachments, 3, async (a) => ({
+      filename: a.filename,
+      mimeType: a.mimeType,
+      base64: b64urlToB64((await this.get<{ data: string }>(`/messages/${m.id}/attachments/${a.id}`)).data),
+    }));
+    const inReplyTo = header(m.payload, 'In-Reply-To');
+    const references = header(m.payload, 'References');
+    return {
+      draftId: match.id,
+      draft: {
+        accountId: this.account.id,
+        to: msg.to,
+        cc: msg.cc,
+        bcc: parseAddressList(header(m.payload, 'Bcc') ?? ''),
+        subject: msg.subject,
+        html: msg.html ?? (msg.text ?? '').replace(/\n/g, '<br>'),
+        text: msg.text ?? '',
+        attachments,
+        replyTo: inReplyTo
+          ? {
+              threadRemoteId: thread.remoteId,
+              messageRemoteId: '',
+              headerMessageId: inReplyTo,
+              references: references?.replace(inReplyTo, '').trim() || undefined,
+            }
+          : undefined,
+      },
+    };
+  }
+
+  async createFolder(name: string): Promise<Folder> {
+    const l = await this.post<{ id: string; name: string }>('/labels', {
+      name,
+      labelListVisibility: 'labelShow',
+      messageListVisibility: 'show',
+    });
+    return { id: this.key(l.id), accountId: this.account.id, remoteId: l.id, name: l.name, role: 'custom' };
+  }
+
+  async label(thread: Thread, change: LabelChange): Promise<void> {
+    const add = change.mode === 'remove' ? [] : [change.folderRemoteId];
+    const remove =
+      change.mode === 'remove' ? [change.folderRemoteId] : change.mode === 'move' ? [change.fromRemoteId ?? 'INBOX'] : [];
+    await this.post(`/threads/${thread.remoteId}/modify`, { addLabelIds: add, removeLabelIds: remove });
   }
 
   async getAttachment(message: Message, att: AttachmentMeta): Promise<Blob> {

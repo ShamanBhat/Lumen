@@ -46,6 +46,47 @@ export async function runThreadAction(thread: Thread, action: ThreadAction, opts
 export const toggleStar = (t: Thread) => runThreadAction(t, t.starred ? 'unstar' : 'star');
 export const toggleRead = (t: Thread) => runThreadAction(t, t.unread ? 'markRead' : 'markUnread');
 
+const BULK_LABEL: Partial<Record<ThreadAction, string>> = {
+  archive: 'archived',
+  trash: 'moved to Trash',
+  moveToInbox: 'moved to Inbox',
+};
+const BULK_UNDO: Partial<Record<ThreadAction, ThreadAction>> = { ...UNDO, moveToInbox: 'archive' };
+
+/** One action over the multi-selection with a single undo toast. */
+export async function runBulkAction(threads: Thread[], action: ThreadAction) {
+  if (threads.length === 1 && action !== 'moveToInbox') return runThreadAction(threads[0], action);
+  const removes = action === 'archive' || action === 'trash' || action === 'moveToInbox';
+  if (action === 'trash') threads.forEach((t) => dustOut(t.id));
+  const ui = useUI.getState();
+  if (removes && ui.selectedThreadId && threads.some((t) => t.id === ui.selectedThreadId)) {
+    const gone = new Set(threads.map((t) => t.id));
+    const i = ui.visibleIds.indexOf(ui.selectedThreadId);
+    const rest = ui.visibleIds.filter((id) => !gone.has(id));
+    ui.select(rest[Math.min(i, rest.length - 1)] ?? null);
+  }
+  // Undoing "Move to Inbox" sends trashed threads back to Trash, the rest back to the archive.
+  const before = new Map(threads.map((t) => [t.id, t]));
+  await Promise.all(threads.map((t) => applyThreadAction(t, action)));
+  const label = BULK_LABEL[action];
+  const undo = BULK_UNDO[action];
+  if (!label || !undo) return;
+  const n = threads.length;
+  toast(`${n} conversation${n === 1 ? '' : 's'} ${label}`, {
+    action: {
+      label: 'Undo',
+      run: async () => {
+        for (const t of threads) {
+          const current = await db.threads.get(t.id);
+          if (!current) continue;
+          const wasTrashed = action === 'moveToInbox' && (await isTrashed(before.get(t.id)!));
+          await applyThreadAction(current, wasTrashed ? 'trash' : undo);
+        }
+      },
+    },
+  });
+}
+
 export async function restoreFromTrash(thread: Thread) {
   selectNext(thread.id);
   await applyThreadAction(thread, 'moveToInbox');

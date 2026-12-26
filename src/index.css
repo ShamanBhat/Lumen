@@ -460,7 +460,18 @@ textarea,
 :root {
   --motion-ease: cubic-bezier(0.45, 0, 0.2, 1);
   --motion-snappy: 320ms;
+  --motion-gentle: 600ms;
   --motion-exit: 200ms;
+}
+
+/* Sidebar morph: labels hide in the rail, rail-only bits show. */
+[data-collapsed] .morph-label,
+.morph-rail {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-collapsed] .morph-rail {
+  opacity: 1;
 }
 
 /* Radix keeps a closing dialog mounted until its exit animation ends. */
@@ -498,6 +509,24 @@ textarea,
   /* Sidebar width glides on layout switch; panels that just mounted size instantly, and dragging stays 1:1. */
   [data-panel-id='sidebar'] {
     transition: flex-grow var(--motion-snappy) var(--motion-ease);
+  }
+  /* Collapse/expand: every panel glides so they always sum to the full width; data-sidebar-anim is set by App only for the toggle. */
+  [data-panel-group][data-sidebar-anim] > [data-panel] {
+    transition: flex-grow var(--motion-gentle) var(--motion-ease);
+  }
+  [data-sidebar-anim] .morph {
+    transition-property: width, height, left, top, background-color, border-color, box-shadow;
+    transition-duration: var(--motion-gentle);
+    transition-timing-function: var(--motion-ease);
+  }
+  /* Whatever is leaving fades fast; whatever arrives fades in late, once there is room. */
+  [data-sidebar-anim] .morph-label,
+  [data-sidebar-anim] [data-collapsed] .morph-rail {
+    transition: opacity 340ms var(--motion-ease) 240ms;
+  }
+  [data-sidebar-anim] [data-collapsed] .morph-label,
+  [data-sidebar-anim] .morph-rail {
+    transition: opacity 220ms var(--motion-ease);
   }
   [data-panel-group]:has(> [data-resize-handle-state='drag']) > [data-panel] {
     transition: none;
@@ -655,6 +684,12 @@ textarea,
 .prose-editor a {
   color: var(--accent);
   text-decoration: underline;
+}
+/* Highlights are light swatches, so keep dark text on them in dark mode too. */
+.prose-editor mark {
+  color: #111827;
+  border-radius: 2px;
+  padding: 0 1px;
 }
 .prose-editor p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);

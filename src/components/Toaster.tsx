@@ -7,8 +7,14 @@ import { useUI } from '@/store/ui';
 export function Toaster() {
   const toasts = useUI((s) => s.toasts);
   const dismiss = useUI((s) => s.dismissToast);
+  const lifted = useUI((s) => s.selectedIds.length > 0);
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex flex-col items-center gap-2">
+    <div
+      className={cn(
+        'pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 transition-[bottom]',
+        lifted ? 'bottom-20' : 'bottom-5',
+      )}
+    >
       <AnimatePresence initial={false}>
         {toasts.map((t) => (
           <motion.div

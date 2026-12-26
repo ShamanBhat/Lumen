@@ -98,3 +98,11 @@ export interface Draft {
 }
 
 export type ThreadAction = 'archive' | 'trash' | 'moveToInbox' | 'markRead' | 'markUnread' | 'star' | 'unstar';
+
+/** Gmail adds/removes labels; Outlook folders are exclusive, so every change is a move there. */
+export interface LabelChange {
+  mode: 'add' | 'remove' | 'move';
+  folderRemoteId: string;
+  /** Folder the thread leaves on `move` (Gmail only). */
+  fromRemoteId?: string;
+}

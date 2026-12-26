@@ -11,7 +11,9 @@ A modern email client for **Gmail** and **Outlook**, inspired by Notion and Appl
 - **Keyboard-first**: command palette (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>), Gmail-style shortcuts, `1`–`5` to move cards between lanes. See [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
 - **Optimistic and offline-tolerant**: actions apply instantly, queue in an outbox with retries, and offer Undo. Conversations in Trash can be moved back to the Inbox or deleted forever.
 - **AI, your choice of engine**: thread summaries, suggested replies, writing help, board auto-sort and a daily digest. Run a small model **on this device** (WebGPU, downloaded once), use **Ollama** on your computer, or bring your own **Anthropic** key. Optional; heuristics are used without AI.
-- **Rich composer**: TipTap editor with a `/` command menu, attachments and address autocomplete from your recent correspondents.
+- **Rich composer**: TipTap editor with a formatting toolbar (font, size, color, highlight, alignment, lists, links), a `/` command menu, attachments and address autocomplete from your recent correspondents. Replies open inline under the conversation and can pop out into a draggable window. Unsent mail autosaves to your provider's Drafts folder; after sending, the toast links to the sent message.
+- **Multi-select and labels**: Ctrl/⌘-click, Shift-click or checkboxes in the list and on the board, with a floating action bar. Create labels or folders and apply them from a menu (<kbd>L</kbd>/<kbd>M</kbd>) or by dragging conversations onto the sidebar.
+- **Collapsible sidebar**: shrinks to an icon rail (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>\\</kbd>).
 - **Smart quick actions** in the reader: copy one-time codes, track UPS/USPS/FedEx/DHL parcels, add invites to your calendar (`.ics`), call phone numbers and unsubscribe from newsletters.
 - **Themes**: light/dark/system × seven palettes (Aurora, Daylight, Ocean, Sunset, Forest, Graphite, Neon) with custom accents, on a glass-and-gradient design. Daylight is dynamic: the sky, accent, light/dark mode and a sun or moon drifting across the screen follow your local sunrise and sunset. Three list densities.
 - **Board split view**: open conversations in a slide-over sheet or docked side by side.
@@ -95,6 +97,7 @@ A deeper walkthrough is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Known limitations
 
 - **Web + Google**: the browser flow can't receive a refresh token, so Google accounts need "Reconnect" about every hour. The desktop app doesn't have this limit.
+- **Outlook labels**: Outlook folders are exclusive, so labeling an Outlook conversation moves it into that folder.
 - Web tokens and the AI key are kept per browser session (`sessionStorage`).
 - On-device AI needs WebGPU (recent Chrome/Edge, Safari 26, the Windows desktop app) and a one-time model download (0.8–2 GB). Small models give simpler answers than Claude.
 - Ollama only accepts requests from allowed origins: set `OLLAMA_ORIGINS` to the app's origin (e.g. `http://tauri.localhost` for the Windows desktop app) if connecting fails.
